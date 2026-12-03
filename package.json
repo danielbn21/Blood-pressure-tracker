@@ -1,0 +1,14 @@
+{
+  "name": "bp-tracker",
+  "version": "1.0.0",
+  "description": "Self-hosted blood pressure tracker: installable PWA, Material 3 UI, multi-user, runs in Docker.",
+  "private": true,
+  "license": "MIT",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --no-warnings server.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

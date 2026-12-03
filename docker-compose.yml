@@ -1,0 +1,21 @@
+services:
+  bp:
+    build: .
+    ports: ["3000:3000"]
+    volumes: ["./data:/data"]
+    environment:
+      # Admin account. Set the real values in a file named ".env" next to this
+      # file (copy .env.example). ".env" is git-ignored, so your password never
+      # ends up in the repository. Without a .env, the placeholder below is used
+      # and the server refuses to start until you change it.
+      #
+      # Forgot the admin password? Edit it in .env, then run:
+      #   docker compose up -d
+      # (a plain "restart" does not pick up changed values).
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-please}
+      # Set to 1 only if you serve this over HTTPS without a proxy that sends
+      # X-Forwarded-Proto (the session cookie then gets the Secure flag).
+      # COOKIE_SECURE: "1"
+    restart: unless-stopped
+/Volumes/external2TB/m4_data/Downloads/bp-tracker-2/README.md
