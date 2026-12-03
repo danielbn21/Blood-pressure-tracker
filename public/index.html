@@ -1,0 +1,474 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>BP Tracker</title><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
+<meta name="theme-color" content="#F9F9FF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
+<style>
+/* ---------- Material 3 tokens (baseline blue scheme) ---------- */
+:root{color-scheme:light dark;
+ --surface:#F9F9FF;--sc-low:#F3F3FA;--sc:#EDEDF4;--sc-high:#E7E8EE;
+ --on-surface:#191C20;--osv:#44474E;--outline:#74777F;--outline-v:#C4C6D0;
+ --primary:#415F91;--on-primary:#fff;--pc:#D6E3FF;--on-pc:#001B3E;
+ --sec-c:#DAE2F9;--on-sec-c:#131C2B;--tertiary:#715573;--error:#BA1A1A;
+ --inv:#2E3036;--on-inv:#F0F0F7;--lb:var(--surface);
+ --font:Roboto,"Google Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+@media(prefers-color-scheme:dark){:root{
+ --surface:#111318;--sc-low:#191C20;--sc:#1D2024;--sc-high:#282A2F;
+ --on-surface:#E2E2E9;--osv:#C4C6D0;--outline:#8E9099;--outline-v:#44474E;
+ --primary:#AAC7FF;--on-primary:#0A305F;--pc:#284777;--on-pc:#D6E3FF;
+ --sec-c:#3E4759;--on-sec-c:#DAE2F9;--tertiary:#DEBCDF;--error:#FFB4AB;
+ --inv:#E2E2E9;--on-inv:#2E3036}}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{margin:0;background:var(--surface);color:var(--on-surface);font:400 1rem/1.5 var(--font);padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+h1,h2,h3,p{margin:0}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.mut{color:var(--osv);font-size:.875rem}
+.ic{width:24px;height:24px;fill:currentColor;flex:none}
+
+/* ---------- App shell ---------- */
+.app{max-width:640px;margin:0 auto}
+.top{position:sticky;top:0;z-index:5;background:var(--surface);display:flex;align-items:center;padding:env(safe-area-inset-top) 16px 0;height:calc(64px + env(safe-area-inset-top))}
+.top h1{font-size:1.375rem;font-weight:400}
+main{padding:8px 16px 24px}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+#hist{display:flex;flex-direction:column;gap:16px}
+#set{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);align-items:start}
+
+/* Bottom navigation bar (compact) / navigation rail (expanded) */
+#nav{position:fixed;z-index:10;left:0;right:0;bottom:0;display:flex;height:calc(80px + env(safe-area-inset-bottom));padding:12px 8px env(safe-area-inset-bottom);background:var(--sc);gap:8px}
+#nav .brand{display:none}
+.ni{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--osv);font-size:.75rem;font-weight:500;letter-spacing:.5px}
+.ni .ind{display:flex;align-items:center;justify-content:center;width:64px;height:32px;border-radius:16px;transition:background .2s}
+.ni:hover .ind{background:color-mix(in srgb,var(--on-surface) 8%,transparent)}
+.ni.on{color:var(--on-surface)}
+.ni.on .ind{background:var(--sec-c);color:var(--on-sec-c)}
+
+/* ---------- Components ---------- */
+.card{--lb:var(--sc);background:var(--sc);border-radius:16px;padding:16px}
+.card h2{font-size:1rem;font-weight:500;margin-bottom:12px}
+.card h2+.mut,.card .tf+.mut{margin-top:12px}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 24px;border-radius:20px;font-size:.875rem;font-weight:500;letter-spacing:.1px;text-decoration:none;transition:box-shadow .15s}
+.btn:hover,.ib:hover{box-shadow:inset 0 0 0 999px color-mix(in srgb,currentColor 8%,transparent)}
+.btn:active,.ib:active{box-shadow:inset 0 0 0 999px color-mix(in srgb,currentColor 12%,transparent)}
+.btn.fill{background:var(--primary);color:var(--on-primary)}
+.btn.tonal{background:var(--sec-c);color:var(--on-sec-c)}
+.btn.text{padding:0 12px;color:var(--primary)}.btn.text.err{color:var(--error)}
+.btn.lg{height:56px;border-radius:28px;font-size:1rem;width:100%}
+.ib{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;color:var(--osv)}
+
+/* Outlined text fields with always-floating label */
+.tf{position:relative}
+.tf input,.tf textarea,.tf select{display:block;width:100%;min-height:56px;padding:15px 16px;background:transparent;border:1px solid var(--outline);border-radius:4px;color:var(--on-surface)}
+.tf textarea{resize:vertical;min-height:88px}
+.tf label{position:absolute;left:12px;top:-8px;padding:0 4px;line-height:16px;background:var(--lb);color:var(--osv);font-size:.75rem;pointer-events:none}
+.tf:hover input,.tf:hover textarea,.tf:hover select{border-color:var(--on-surface)}
+.tf input:focus,.tf textarea:focus,.tf select:focus{outline:0;border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+.tf:focus-within label{color:var(--primary)}
+.tf input:disabled{opacity:.55}
+.tf.sel select{appearance:none;padding-right:44px;text-overflow:ellipsis;cursor:pointer}
+.tf.sel::after{content:"";position:absolute;right:18px;top:50%;width:8px;height:8px;border:solid var(--osv);border-width:0 2px 2px 0;transform:translateY(-70%) rotate(45deg);pointer-events:none}
+.tf.mini input{min-height:44px;padding:10px 12px}
+.tf.mini label{font-size:.6875rem;top:-7px;left:8px}
+input[type=color]{appearance:none;width:40px;height:40px;padding:0;border:0;background:none;border-radius:50%;cursor:pointer}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+input[type=color]::-webkit-color-swatch{border:2px solid var(--outline);border-radius:50%}
+input[type=color]::-moz-color-swatch{border:2px solid var(--outline);border-radius:50%}
+input[type=color]:disabled{opacity:.5;cursor:default}
+
+/* Segmented button */
+.seg{display:flex;border:1px solid var(--outline);border-radius:20px;overflow:hidden}
+.seg button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:38px;font-size:.875rem;font-weight:500;color:var(--on-surface);transition:box-shadow .15s}
+.seg button+button{border-left:1px solid var(--outline)}
+.seg button:hover{box-shadow:inset 0 0 0 999px color-mix(in srgb,currentColor 8%,transparent)}
+.seg button.on{background:var(--sec-c);color:var(--on-sec-c)}
+.seg .ic{width:18px;height:18px}
+
+/* ---------- Add screen ---------- */
+.status{--c:#22c55e;background:color-mix(in srgb,var(--c) 24%,var(--surface));border-radius:28px;padding:20px 24px}
+.status:empty{display:none}
+.status .sv{font-size:3rem;line-height:1.1;font-weight:500;font-variant-numeric:tabular-nums}
+.status .sv small{font-size:1rem;font-weight:400;color:var(--osv);margin-left:8px}
+.status .sl{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:1.125rem;font-weight:500}
+.status .adv{margin-top:8px;font-weight:500}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}
+.wheels{display:flex;gap:12px}
+.w{flex:1;min-width:0;text-align:center}
+.w b{display:block;margin-bottom:4px;font-size:.875rem;font-weight:500;color:var(--osv)}
+.wr{position:relative}
+.wr::after{content:"";position:absolute;left:0;right:0;top:44px;height:44px;border-radius:12px;background:color-mix(in srgb,var(--primary) 16%,transparent);pointer-events:none}
+.wheel{height:132px;padding:44px 0;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;-webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent)}
+.wheel::-webkit-scrollbar{display:none}
+.wheel div{height:44px;line-height:44px;font-size:1.5rem;font-weight:500;scroll-snap-align:center;font-variant-numeric:tabular-nums;cursor:pointer}
+.num{width:100%;height:44px;margin-top:8px;text-align:center;background:transparent;border:1px solid var(--outline);border-radius:8px;-moz-appearance:textfield}
+.num::-webkit-inner-spin-button{display:none}
+.num:focus{outline:0;border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+.recent{display:none}
+
+/* ---------- History ---------- */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats:empty{display:none}
+.stat{--c:transparent;background:var(--sc);border-radius:16px;padding:12px 16px;min-width:0}
+.stat .k{font-size:.75rem;color:var(--osv)}
+.stat .v{display:flex;align-items:center;gap:8px;font-size:1.375rem;font-weight:500;font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:16px;margin-bottom:4px;font-size:.75rem;color:var(--osv)}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:16px;height:3px;border-radius:2px}
+#chart svg{display:block;width:100%;height:auto;color:var(--on-surface)}
+#chart text{fill:var(--osv);font-size:11px;font-family:var(--font)}
+#chart .gl{stroke:var(--outline-v)}
+#chart .ls,.legend .ls{stroke:var(--primary);background:var(--primary)}
+#chart .ld,.legend .ld{stroke:var(--tertiary);background:var(--tertiary)}
+#chart polyline{fill:none;stroke-width:2;stroke-linejoin:round;opacity:.85}
+
+.list{padding:0;overflow:hidden}
+.row{display:grid;grid-template-columns:132px minmax(0,1fr) auto;grid-template-areas:"v w a" "v m a";column-gap:16px;align-items:center;min-height:72px;padding:8px 4px 8px 16px;border-bottom:1px solid var(--outline-v)}
+.row:last-child{border-bottom:0}
+.hd{display:none}
+.vals{grid-area:v;display:flex;align-items:center;gap:6px}
+.vals .sl{font-style:normal;color:var(--outline)}
+.when{grid-area:w;font-weight:500;font-size:.9375rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{grid-area:m;display:flex;align-items:center;gap:10px;min-width:0;color:var(--osv);font-size:.875rem}
+.pls:empty{display:none}
+.pls{display:inline-flex;align-items:center;gap:4px;flex:none}
+.pls .ic{width:14px;height:14px;color:var(--error)}
+.nt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .ib{grid-area:a}
+.chip{--c:#888;display:inline-flex;align-items:center;gap:6px;justify-self:start;padding:3px 10px 3px 8px;border-radius:8px;background:color-mix(in srgb,var(--c) 24%,transparent);font-weight:600;font-variant-numeric:tabular-nums}
+.chip::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+.empty{padding:32px 16px;text-align:center;color:var(--osv)}
+
+/* ---------- Settings ---------- */
+.tr{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) minmax(0,1fr) 40px;gap:12px 8px;align-items:center;margin-top:16px}
+.tr:first-of-type{margin-top:8px}
+@media(max-width:479px){.tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px}.tr>.tf:first-child{grid-column:1/-1}}
+.card .btn+.mut{margin-top:12px}
+
+/* ---------- Login, account, users ---------- */
+body.noauth{padding:0}
+#login{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px}
+.lcard{--lb:var(--sc);width:min(400px,100%);display:flex;flex-direction:column;gap:20px;padding:32px 28px;border-radius:28px;background:var(--sc)}
+.lcard img{width:64px;height:64px;border-radius:16px}
+.lcard h1{font-size:1.75rem;font-weight:400}
+.lcard .head{display:flex;flex-direction:column;gap:6px}
+.ferr{color:var(--error);font-size:.8125rem}.ferr:empty{display:none}
+.btn:disabled{opacity:.5;cursor:default}
+.fgrid{display:flex;flex-direction:column;gap:16px}
+.fgrid .btn{align-self:flex-start}
+.sub{font-size:.875rem;font-weight:500;margin-top:20px}
+.rowb{margin-top:12px}
+.card p+form{margin-top:4px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.8125rem;padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--on-surface) 9%,transparent)}
+.urow{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--outline-v)}
+.urow:last-child{border-bottom:0}
+.av{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--pc);color:var(--on-pc);font-weight:500;flex:none}
+.un{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.un b{font-weight:500;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- Dialog + snackbar ---------- */
+dialog{--lb:var(--sc-high);border:0;border-radius:28px;padding:24px;min-width:280px;max-width:min(560px,calc(100vw - 48px));background:var(--sc-high);color:var(--on-surface);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+dialog[open]{animation:pop .18s ease-out}
+dialog h3{font-size:1.5rem;font-weight:400;margin-bottom:16px}
+dialog p{color:var(--osv)}
+#df{margin-top:24px}#de{margin-top:6px}
+.acts{display:flex;justify-content:flex-end;gap:8px;margin-top:24px}
+@keyframes pop{from{opacity:0;transform:scale(.94)}}
+#toast{position:fixed;z-index:20;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translate(-50%,8px);width:max-content;max-width:calc(100vw - 32px);padding:14px 16px;border-radius:4px;background:var(--inv);color:var(--on-inv);font-size:.875rem;opacity:0;transition:.2s;pointer-events:none}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ---------- Medium (tablet) ---------- */
+@media(min-width:600px){main{padding:8px 24px 32px}.top{padding-left:24px;padding-right:24px}}
+
+/* ---------- Expanded (desktop): navigation rail, two-pane layouts ---------- */
+@media(min-width:840px){
+ body{padding:0 0 0 88px}
+ #nav{left:0;top:0;right:auto;bottom:auto;width:88px;height:100%;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:12px;padding:20px 0;background:var(--surface);border-right:1px solid var(--outline-v)}
+ #nav .brand{display:block;width:44px;height:44px;margin:0 auto 20px;border-radius:12px}
+ .ni{flex:none}
+ .app{max-width:1152px}
+ .top{position:static;height:auto;padding:36px 40px 12px}
+ .top h1{font-size:1.75rem}
+ main{padding:8px 40px 48px}
+ #toast{left:calc(50% + 44px);bottom:32px}
+
+ #add{display:grid;grid-template-columns:minmax(0,480px) minmax(0,1fr);gap:24px;align-items:start}
+ .recent{display:block}
+ .recent h2{padding:4px 8px 8px}
+ .recent #rec .row:last-child{border-bottom:0}
+ .wheel div:hover{color:var(--primary)}
+ .status .sv{font-size:3.5rem}
+
+ #hist .seg{max-width:420px}
+ #hist .stats{gap:16px}
+ #hist .stat{padding:16px 20px}
+ #hist .stat .v{font-size:1.75rem}
+ #hist{--cols:minmax(170px,1.3fr) 96px 96px 72px minmax(0,3fr) 48px}
+ #hist .row{grid-template-columns:var(--cols);grid-template-areas:none;column-gap:16px;min-height:56px;padding:4px 8px 4px 24px}
+ #hist .vals,#hist .meta{display:contents}
+ #hist .when,#hist .row .ib{grid-area:auto}
+ #hist .when{order:1}
+ #hist .vals .chip:first-of-type{order:2}
+ #hist .vals .chip:last-of-type{order:3}
+ #hist .vals .sl{display:none}
+ #hist .pls:empty{display:block}
+ #hist .pls{order:4}#hist .pls .ic{display:none}
+ #hist .nt{order:5}
+ #hist .row .ib{order:6}
+ #hist .hd{display:grid;min-height:48px;font-size:.75rem;font-weight:500;color:var(--osv);background:color-mix(in srgb,var(--on-surface) 4%,transparent)}
+ #hist .row:not(.hd):hover{background:color-mix(in srgb,var(--on-surface) 6%,transparent)}
+
+ #set{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+ .card{padding:20px 24px}
+ .card.list{padding:0}
+}
+</style></head><body class="noauth">
+<section id="login" hidden><form class="lcard" id="lf" novalidate>
+ <div class="head"><img src="/icon.svg" alt=""><h1>BP Tracker</h1><p class="mut">Sign in to continue</p></div>
+ <div class="tf"><input id="lu" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Username"><label for="lu">Username</label></div>
+ <div class="tf"><input id="lp" type="password" autocomplete="current-password" aria-label="Password"><label for="lp">Password</label></div>
+ <p class="ferr" id="le" role="alert"></p>
+ <button class="btn fill lg" id="lgo" type="submit">Sign in</button>
+</form></section>
+<nav id="nav" aria-label="Main" hidden><img class="brand" src="/icon.svg" alt=""></nav>
+<div class="app" id="app" hidden>
+<header class="top"><h1 id="ttl">Add reading</h1></header>
+<main>
+<section id="add">
+ <div class="col">
+  <div id="badge" class="status"></div>
+  <div class="card"><div class="wheels" id="wheels"></div></div>
+  <div class="tf"><input type="datetime-local" id="ts"><label for="ts">Time</label></div>
+  <div class="tf"><textarea id="note" rows="2" maxlength="500" placeholder="After coffee, morning, felt dizzy…"></textarea><label for="note">Note (optional)</label></div>
+  <button class="btn fill lg" id="save">Save reading</button>
+ </div>
+ <div class="card recent"><h2>Recent readings</h2><div id="rec" role="list"></div></div>
+</section>
+<section id="hist" hidden>
+ <div class="seg" id="rg" role="group" aria-label="Time range"></div>
+ <div class="stats" id="stats"></div>
+ <div class="card" id="chartcard"><div class="legend"><span><i class="ls"></i>Systolic</span><span><i class="ld"></i>Diastolic</span></div><div id="chart"></div></div>
+ <div class="card list" id="lst" role="list"></div>
+</section>
+<section id="set" hidden></section>
+</main></div>
+
+<dialog id="dlg" aria-labelledby="dt"><h3 id="dt"></h3><p id="db"></p>
+<div class="tf" id="df" hidden><input id="di" type="password" autocomplete="new-password"><label for="di" id="dl"></label></div><p class="ferr" id="de"></p>
+<div class="acts"><button class="btn text" id="dno" type="button">Cancel</button><button class="btn text" id="dok" type="button">OK</button></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $=s=>document.querySelector(s),LOW='#3b82f6',H=44,RM=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const IC={
+ add:'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
+ hist:'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z',
+ set:'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z',
+ del:'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
+ chk:'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
+ heart:'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z',
+ dl:'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
+ key:'M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z',
+ out:'M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z'};
+const ico=(k,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
+const TT={add:'Add reading',hist:'History',set:'Settings'};
+$('#nav').insertAdjacentHTML('beforeend',Object.entries({add:'Add',hist:'History',set:'Settings'}).map(([k,l])=>`<button class="ni" id="n_${k}" onclick="tab('${k}')"><span class="ind">${ico(k)}</span><span>${l}</span></button>`).join(''));
+
+const P={
+ jnc:{n:'JNC 7 (low / normal / pre-hypertension / stage 1 / stage 2)',L:[90,60],v:[['Normal','#22c55e',0,0],['Pre-hypertension','#eab308',120,80],['Stage 1','#f97316',140,90],['Stage 2','#ef4444',160,100],['Crisis','#991b1b',180,120]]},
+ aha:{n:'AHA/ACC 2017',L:[90,60],v:[['Normal','#22c55e',0,0],['Elevated','#eab308',120,999],['Stage 1','#f97316',130,80],['Stage 2','#ef4444',140,90],['Crisis','#991b1b',180,120]]},
+ esc:{n:'ESC/ESH 2018',L:[90,60],v:[['Optimal','#22c55e',0,0],['Normal','#84cc16',120,80],['High normal','#eab308',130,85],['Grade 1','#f97316',140,90],['Grade 2','#ef4444',160,100],['Grade 3','#991b1b',180,110]]}};
+const clone=o=>JSON.parse(JSON.stringify(o));
+let S,ME=null; // S = this user's display settings, kept in this browser (per user)
+function loadS(){let s=null;try{s=JSON.parse(localStorage.getItem('bp:'+ME.id)||(ME.id==1?localStorage.getItem('bp'):null))}catch{}
+ S=s||{p:'jnc',L:[...P.jnc.L],v:clone(P.jnc.v),start:'last'}}
+const save=()=>{try{localStorage.setItem('bp:'+ME.id,JSON.stringify(S))}catch{}upd();if(!$('#hist').hidden)hist();recent()};
+// category: highest level reached by either number; null skips that number
+const cat=(s,d)=>{let i=0;S.v.forEach((x,j)=>{if((s!=null&&s>=x[2])||(d!=null&&d>=x[3]))i=j});
+ const lo=(s!=null&&s<S.L[0])||(d!=null&&d<S.L[1]);return i==0&&lo?['Low',LOW,-1]:[S.v[i][0],S.v[i][1],i]};
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let R=[],rg=30,tm;
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(tm);tm=setTimeout(()=>e.classList.remove('on'),2400)};
+const AUTHFREE=['/api/login','/api/me'];
+async function api(path,o={}){
+ const r=await fetch(path,{credentials:'same-origin',...o,headers:{...(o.body?{'content-type':'application/json'}:{}),...o.headers}});
+ if(r.status==401&&!AUTHFREE.includes(path)){showLogin('Your session ended. Sign in again.');throw new Error('401')}
+ return r}
+const fail=(err,msg)=>{if(err?.message!='401')toast(msg)};
+const fmt=ts=>{const d=new Date(ts);return d.toLocaleString([],{month:'short',day:'numeric',year:d.getFullYear()==new Date().getFullYear()?undefined:'numeric',hour:'numeric',minute:'2-digit'})};
+
+/* ---------- Add screen ---------- */
+const W={sys:[60,260,'Systolic'],dia:[30,160,'Diastolic'],pulse:[30,220,'Pulse']};
+function mk(){$('#wheels').innerHTML=Object.entries(W).map(([k,[a,b,l]])=>`<div class="w"><b>${l}</b><div class="wr"><div class="wheel" id="w_${k}">${Array.from({length:b-a+1},(_,i)=>`<div>${a+i}</div>`).join('')}</div></div><input class="num" id="i_${k}" type="number" inputmode="numeric" aria-label="${l}"></div>`).join('');
+ for(const k in W){const[a,b]=W[k],w=$('#w_'+k),n=$('#i_'+k);
+  w.onscroll=()=>{const v=a+Math.round(w.scrollTop/H);if(+n.value!=v){n.value=v;upd()}};
+  w.onclick=e=>{const d=e.target.closest('.wheel>div');if(d)w.scrollTo({top:[...w.children].indexOf(d)*H,behavior:RM?'auto':'smooth'})}; // click a number to select it (mouse-friendly)
+  n.oninput=()=>{const v=+n.value;if(v>=a&&v<=b)w.scrollTop=(v-a)*H;upd()};
+  n.onchange=()=>setv(k,Math.min(b,Math.max(a,+n.value||a)))}}
+function setv(k,v){$('#i_'+k).value=v;$('#w_'+k).scrollTop=(v-W[k][0])*H;upd()}
+function start(){const r=S.start=='avg3'?R.slice(-3):R.slice(-1);
+ for(const k in W)setv(k,r.length?Math.round(r.reduce((a,x)=>a+(x[k]||0),0)/r.length)||{sys:120,dia:80,pulse:70}[k]:{sys:120,dia:80,pulse:70}[k])}
+function upd(){const s=+$('#i_sys').value,d=+$('#i_dia').value,e=$('#badge');if(!s||!d){e.innerHTML='';return}
+ const[n,c,i]=cat(s,d);e.style.setProperty('--c',c);
+ e.innerHTML=`<div class="sv">${s}/${d}<small>mmHg</small></div><div class="sl"><span class="dot"></span>${esc(n)}</div>${i==S.v.length-1?'<div class="adv">Seek medical advice</div>':''}`}
+function now(){const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());$('#ts').value=d.toISOString().slice(0,16)}
+$('#save').onclick=async()=>{
+ const sys=+$('#i_sys').value,dia=+$('#i_dia').value,t=new Date($('#ts').value);
+ if(!sys||!dia)return toast('Enter systolic and diastolic');
+ if(isNaN(t))return toast('Choose a date and time');
+ const b={sys,dia,pulse:+$('#i_pulse').value||null,ts:t.toISOString(),note:$('#note').value.trim()};
+ try{const r=await api('/api/readings',{method:'POST',body:JSON.stringify(b)});if(!r.ok)throw 0}
+ catch(err){return fail(err,'Could not save — check the server connection')}
+ toast('Reading saved');$('#note').value='';await load();start();now()};
+async function load(){try{const r=await api('/api/readings');if(!r.ok)throw 0;R=await r.json()}catch(err){fail(err,'Could not load readings')}if(!$('#hist').hidden)hist();recent()}
+
+/* ---------- Reading rows (shared by History and Recent) ---------- */
+const chip=(v,s,d)=>`<span class="chip" style="--c:${cat(s,d)[1]}">${v}</span>`;
+const row=x=>`<div class="row" role="listitem"><div class="vals">${chip(x.sys,x.sys,null)}<i class="sl">/</i>${chip(x.dia,null,x.dia)}</div>
+<div class="when">${fmt(x.ts)}</div><div class="meta"><span class="pls">${x.pulse!=null?ico('heart')+x.pulse:''}</span><span class="nt">${esc(x.note)}</span></div>
+<button class="ib" data-del="${x.id}" aria-label="Delete reading from ${fmt(x.ts)}" title="Delete">${ico('del')}</button></div>`;
+function recent(){const D=R.slice(-6).reverse();$('#rec').innerHTML=D.length?D.map(row).join(''):'<p class="empty">No readings yet.</p>'}
+
+/* ---------- Chart ---------- */
+function chart(D){
+ const w=Math.round($('#chart').clientWidth)||600,h=w<480?220:w<900?280:340,m=[12,12,28,40],
+  t=D.map(x=>+new Date(x.ts)),t0=Math.min(...t),t1=Math.max(...t),span=t1-t0;
+ const lo=Math.min(...D.map(x=>x.dia))-10,hi=Math.max(...D.map(x=>x.sys))+10,iw=w-m[3]-m[1];
+ const X=v=>m[3]+(span==0?iw/2:(v-t0)/span*iw),Y=v=>h-m[2]-(v-lo)/(hi-lo)*(h-m[0]-m[2]);let g='';
+ for(let y=Math.ceil(lo/20)*20;y<hi;y+=20)g+=`<line class="gl" x1="${m[3]}" x2="${w-m[1]}" y1="${Y(y)}" y2="${Y(y)}" opacity=".6"/><text x="4" y="${Y(y)+4}">${y}</text>`;
+ S.v.forEach(x=>{if(x[2]>0&&x[2]<999&&x[2]>lo&&x[2]<hi)g+=`<line x1="${m[3]}" x2="${w-m[1]}" y1="${Y(x[2])}" y2="${Y(x[2])}" stroke="${x[1]}" stroke-dasharray="4 4" opacity=".7"/>`});
+ const fd=v=>new Date(v).toLocaleString([],span<2*864e5?{hour:'numeric',minute:'2-digit'}:{month:'short',day:'numeric'});
+ const n=Math.max(2,Math.min(8,Math.floor(iw/120)));let xl='';
+ if(span==0)xl=`<text x="${X(t0)}" y="${h-8}" text-anchor="middle">${fd(t0)}</text>`;
+ else for(let i=0;i<n;i++){const v=t0+span*i/(n-1);xl+=`<text x="${X(v)}" y="${h-8}" text-anchor="${i==0?'start':i==n-1?'end':'middle'}">${fd(v)}</text>`}
+ const ln=(k,c)=>`<polyline class="${c}" points="${D.map((x,i)=>X(t[i])+','+Y(x[k])).join(' ')}"/>`;
+ const dots=k=>D.map((x,i)=>`<circle cx="${X(t[i])}" cy="${Y(x[k])}" r="4.5" fill="${cat(x.sys,x.dia)[1]}" stroke="var(--sc)" stroke-width="1.5"><title>${fmt(x.ts)} — ${x.sys}/${x.dia}${x.pulse!=null?', pulse '+x.pulse:''}</title></circle>`).join('');
+ return`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Blood pressure chart">${g}${ln('sys','ls')}${ln('dia','ld')}${dots('sys')}${dots('dia')}${xl}</svg>`}
+
+/* ---------- History ---------- */
+function hist(){
+ $('#rg').innerHTML=[[7,'7 days'],[30,'30 days'],[90,'90 days'],[0,'All']].map(([d,l])=>`<button class="${rg==d?'on':''}" data-d="${d}" aria-pressed="${rg==d}">${rg==d?ico('chk'):''}${l}</button>`).join('');
+ const cut=rg?Date.now()-rg*864e5:0,D=R.filter(x=>+new Date(x.ts)>=cut);
+ const av=k=>{const a=D.filter(x=>x[k]!=null);return a.length?Math.round(a.reduce((s,x)=>s+x[k],0)/a.length):null};
+ const as=av('sys'),ad=av('dia'),ap=av('pulse');
+ $('#stats').innerHTML=D.length?`<div class="stat"><div class="k">Readings</div><div class="v">${D.length}</div></div><div class="stat" style="--c:${cat(as,ad)[1]}"><div class="k">Average</div><div class="v"><span class="dot"></span>${as}/${ad}</div></div><div class="stat"><div class="k">Avg pulse</div><div class="v">${ap??'–'}</div></div>`:'';
+ $('#chartcard').hidden=!D.length;
+ if(D.length)$('#chart').innerHTML=chart(D);
+ $('#lst').innerHTML=D.length?'<div class="row hd" aria-hidden="true"><span>When</span><span>Systolic</span><span>Diastolic</span><span>Pulse</span><span>Note</span><span></span></div>'+D.slice().reverse().map(row).join(''):'<p class="empty">No readings in this range.</p>'}
+$('#hist').onclick=e=>{const b=e.target.closest('button[data-d]');if(b){rg=+b.dataset.d;hist()}};
+let lw=innerWidth,rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(innerWidth!=lw){lw=innerWidth;if(!$('#hist').hidden)hist()}},150)});
+
+/* ---------- Dialog (confirm, or ask for a new password) ---------- */
+function ask({title,body,ok='OK',danger=false,field=null}){return new Promise(res=>{
+ const d=$('#dlg'),inp=$('#di'),okb=$('#dok');let val=null;
+ $('#dt').textContent=title;$('#db').textContent=body;$('#de').textContent='';
+ $('#df').hidden=!field;if(field){$('#dl').textContent=field.label;inp.value=''}
+ okb.textContent=ok;okb.classList.toggle('err',danger);
+ const done=v=>{val=v;d.close()};
+ okb.onclick=()=>{if(field&&(inp.value.length<8||inp.value.length>200)){$('#de').textContent='Use at least 8 characters';inp.focus();return}done(field?inp.value:true)};
+ inp.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();okb.click()}};
+ $('#dno').onclick=()=>done(null);
+ d.onclick=e=>{if(e.target==d)done(null)};
+ d.onclose=()=>res(val);
+ d.showModal();if(field)inp.focus()})}
+
+/* ---------- Delete a reading ---------- */
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-del]');if(!b)return;
+ const x=R.find(r=>r.id==b.dataset.del);if(!x)return;
+ if(!await ask({title:'Delete this reading?',body:`${x.sys}/${x.dia}${x.pulse!=null?' · pulse '+x.pulse:''} · ${fmt(x.ts)}. This can’t be undone.`,ok:'Delete',danger:true}))return;
+ try{const r=await api(`/api/readings/${x.id}`,{method:'DELETE'});if(!r.ok)throw 0}
+ catch(err){return fail(err,'Could not delete — check the server connection')}
+ toast('Reading deleted');load()});
+
+/* ---------- Settings ---------- */
+const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}`};
+const exportUrl=()=>`/api/export.csv?stamp=${stamp()}`;
+const nf=(l,a,v,dis)=>`<div class="tf mini"><input type="number" aria-label="${l}" ${a} value="${v}" ${dis?'disabled':''}><label aria-hidden="true">${l}</label></div>`;
+const tfp=(id,l,ac)=>`<div class="tf"><input id="${id}" type="password" autocomplete="${ac}" maxlength="200"><label for="${id}">${l}</label></div>`;
+function sett(){const adm=ME.admin;$('#set').innerHTML=`<div class="col">
+<div class="card"><h2>Account</h2><p>Signed in as <b>${esc(ME.username)}</b>${adm?' · Administrator':''}</p>
+${adm?`<p class="mut" style="margin-top:8px">The admin password is set by <code>ADMIN_PASSWORD</code> in your <code>.env</code> file. To reset it, edit it there and run <code>docker compose up -d</code>.</p>`:''}
+<div class="rowb"><button class="btn tonal" data-act="logout">${ico('out')}Sign out</button></div>
+${adm?'':`<form id="fc" class="fgrid" novalidate><h3 class="sub">Change password</h3>${tfp('pw0','Current password','current-password')}${tfp('pw1','New password (min. 8 characters)','new-password')}${tfp('pw2','Confirm new password','new-password')}<p class="ferr" id="pe"></p><button class="btn fill" type="submit">Change password</button></form>`}</div>
+<div class="card"><h2>Blood pressure standard</h2>
+<div class="tf sel"><select id="pp">${Object.entries(P).map(([k,p])=>`<option value="${k}" ${S.p==k?'selected':''}>${p.n}</option>`).join('')}<option value="custom" ${S.p=='custom'?'selected':''}>Custom</option></select><label for="pp">Standard</label></div>
+<p class="mut">A reading takes the highest category reached by either number. Edit any value to make a custom scheme. Leave Dia blank to ignore it for that category.</p></div>
+<div class="card"><h2>Categories</h2>
+<div class="tr"><div class="tf mini"><input type="text" value="Low (below)" aria-label="Category" disabled><label aria-hidden="true">Category</label></div>${nf('Sys <','data-l="0"',S.L[0])}${nf('Dia <','data-l="1"',S.L[1])}<input type="color" value="${LOW}" disabled aria-label="Colour"></div>
+${S.v.map((x,i)=>`<div class="tr"><div class="tf mini"><input type="text" data-i="${i}" data-f="0" aria-label="Category" value="${esc(x[0])}"><label aria-hidden="true">Category</label></div>${nf('Sys ≥',`data-i="${i}" data-f="2"`,x[2]>=999?'':x[2],!i)}${nf('Dia ≥',`data-i="${i}" data-f="3"`,x[3]>=999?'':x[3],!i)}<input type="color" data-i="${i}" data-f="1" value="${x[1]}" aria-label="Colour"></div>`).join('')}</div></div>
+<div class="col"><div class="card"><h2>Add screen</h2>
+<div class="tf sel"><select id="st"><option value="last" ${S.start=='last'?'selected':''}>Last reading</option><option value="avg3" ${S.start=='avg3'?'selected':''}>Average of last 3</option></select><label for="st">Wheels start at</label></div></div>
+<div class="card"><h2>Data</h2><a class="btn tonal" id="exp" href="${exportUrl()}" download>${ico('dl')}Export all readings (CSV)</a>
+<p class="mut">Exports your own readings. The file name includes the date and time of export. Display settings are saved in this browser; readings are stored on your server.</p></div>
+${adm?`<div class="card"><h2>Users</h2><div id="ulist" role="list"><p class="mut">Loading…</p></div>
+<form id="fa" class="fgrid" novalidate><h3 class="sub">Add user</h3>
+<div class="tf"><input id="nu" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="32"><label for="nu">Username</label></div>
+${tfp('np','Password (min. 8 characters)','new-password')}<p class="ferr" id="ue"></p><button class="btn tonal" type="submit">${ico('add')}Add user</button></form></div>`:''}</div>`;
+ if(adm)users()}
+async function users(){const el=$('#ulist');if(!el)return;
+ try{const r=await api('/api/users');if(!r.ok)throw 0;const U=await r.json();
+  el.innerHTML=U.map(x=>{const n=esc(x.username);return`<div class="urow" role="listitem"><span class="av">${esc(x.username[0].toUpperCase())}</span><div class="un"><b>${n}</b><span class="mut">${x.admin?'Administrator · ':''}${x.readings} reading${x.readings==1?'':'s'}</span></div>${x.admin?'':`<button class="ib" data-act="resetpw" data-id="${x.id}" data-name="${n}" aria-label="Reset password for ${n}" title="Reset password">${ico('key')}</button><button class="ib" data-act="deluser" data-id="${x.id}" data-name="${n}" data-n="${x.readings}" aria-label="Delete ${n}" title="Delete user">${ico('del')}</button>`}</div>`}).join('')}
+ catch(err){el.innerHTML='<p class="mut">Could not load users.</p>'}}
+$('#set').onclick=async e=>{const a=e.target.closest('#exp');if(a){a.href=exportUrl();return} // fresh timestamp at the moment of export
+ const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,id=b.dataset.id,nm=b.dataset.name;
+ try{
+  if(act=='logout'){await api('/api/logout',{method:'POST'});showLogin();return}
+  if(act=='resetpw'){const v=await ask({title:`Reset password for ${nm}?`,body:'Choose a new password. They will be signed out on all devices.',field:{label:'New password'},ok:'Reset password'});if(!v)return;
+   const r=await api(`/api/users/${id}/password`,{method:'POST',body:JSON.stringify({password:v})});const j=await r.json().catch(()=>({}));
+   return toast(r.ok?`Password reset for ${nm}`:(j.error||'Could not reset password'))}
+  if(act=='deluser'){const n=+b.dataset.n;if(!await ask({title:`Delete ${nm}?`,body:`This permanently deletes the account and ${n?`all ${n} of their reading${n==1?'':'s'}`:'any readings it has'}. This can’t be undone.`,ok:'Delete user',danger:true}))return;
+   const r=await api(`/api/users/${id}`,{method:'DELETE'});const j=await r.json().catch(()=>({}));
+   if(!r.ok)return toast(j.error||'Could not delete user');toast(`Deleted ${nm}`);users()}
+ }catch(err){fail(err,'Request failed — check the server connection')}};
+$('#set').onsubmit=async e=>{e.preventDefault();const f=e.target;
+ try{
+  if(f.id=='fa'){const u=$('#nu').value.trim(),p=$('#np').value,er=$('#ue');er.textContent='';
+   if(!/^[A-Za-z0-9._-]{3,32}$/.test(u))return er.textContent='Username: 3–32 letters, numbers, dots, dashes or underscores';
+   if(p.length<8)return er.textContent='Password must be at least 8 characters';
+   const r=await api('/api/users',{method:'POST',body:JSON.stringify({username:u,password:p})});const j=await r.json().catch(()=>({}));
+   if(!r.ok)return er.textContent=j.error||'Could not add user';
+   $('#nu').value=$('#np').value='';toast(`Added ${u}`);users()}
+  if(f.id=='fc'){const c=$('#pw0').value,n=$('#pw1').value,n2=$('#pw2').value,er=$('#pe');er.textContent='';
+   if(!c)return er.textContent='Enter your current password';
+   if(n.length<8)return er.textContent='New password must be at least 8 characters';
+   if(n!=n2)return er.textContent='The new passwords don’t match';
+   const r=await api('/api/password',{method:'POST',body:JSON.stringify({current:c,password:n})});const j=await r.json().catch(()=>({}));
+   if(!r.ok)return er.textContent=j.error||'Could not change password';
+   $('#pw0').value=$('#pw1').value=$('#pw2').value='';toast('Password changed')}
+ }catch(err){fail(err,'Request failed — check the server connection')}};
+$('#set').oninput=e=>{const t=e.target,d=t.dataset;
+ if(t.id=='pp'){S.p=t.value;if(S.p!='custom'){S.v=clone(P[S.p].v);S.L=[...P[S.p].L]}save();return sett()}
+ if(t.id=='st'){S.start=t.value;return save()}
+ if(d.i!=null){const f=+d.f;S.v[d.i][f]=f<2?t.value:(t.value===''?999:+t.value)}else if(d.l!=null)S.L[d.l]=+t.value;else return;
+ S.p='custom';$('#pp').value='custom';save()};
+
+/* ---------- Sign in / out ---------- */
+function showLogin(msg=''){ME=null;R=[];document.body.classList.add('noauth');$('#app').hidden=true;$('#nav').hidden=true;$('#login').hidden=false;
+ $('#le').textContent=msg;$('#lp').value='';setTimeout(()=>($('#lu').value?$('#lp'):$('#lu')).focus(),50)}
+function enter(){document.body.classList.remove('noauth');$('#login').hidden=true;$('#app').hidden=false;$('#nav').hidden=false;
+ loadS();mk();now();load().then(()=>{start();upd()});
+ const h=location.hash.slice(1);tab(['add','hist','set'].includes(h)?h:'add')}
+$('#lf').onsubmit=async e=>{e.preventDefault();const u=$('#lu').value.trim(),p=$('#lp').value;
+ if(!u||!p){$('#le').textContent='Enter your username and password';return}
+ $('#lgo').disabled=true;$('#le').textContent='';
+ try{const r=await api('/api/login',{method:'POST',body:JSON.stringify({username:u,password:p})});const j=await r.json().catch(()=>({}));
+  if(!r.ok){$('#le').textContent=j.error||'Could not sign in';$('#lp').select();return}
+  ME=j.user;$('#lu').value='';$('#lp').value='';enter()}
+ catch{$('#le').textContent='Can’t reach the server. Check your connection and try again.'}
+ finally{$('#lgo').disabled=false}};
+async function boot(){let r;
+ try{r=await api('/api/me')}catch{return showLogin('Can’t reach the server. Check your connection and try again.')}
+ if(!r.ok)return showLogin();
+ ME=(await r.json()).user;enter()}
+addEventListener('online',()=>{if(!ME)boot()});
+
+function tab(n){['add','hist','set'].forEach(x=>{$('#'+x).hidden=x!=n;$('#n_'+x).classList.toggle('on',x==n);if(x==n)$('#n_'+x).setAttribute('aria-current','page');else $('#n_'+x).removeAttribute('aria-current')});
+ $('#ttl').textContent=TT[n];history.replaceState(0,'','#'+n);scrollTo(0,0);if(n=='hist')hist();if(n=='set')sett()}
+boot();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js');
+</script></body></html>
