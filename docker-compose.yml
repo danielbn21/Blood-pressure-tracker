@@ -2,7 +2,7 @@ services:
   bp:
     build: .
     ports:
-     - "${HOST_PORT:-3000}:3000" 
+     - "${HOST_PORT:-3000}:3000"
     volumes: ["./data:/data"]
     environment:
       # Admin account. Set the real values in a file named ".env" next to this
