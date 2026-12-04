@@ -99,6 +99,8 @@ Notes:
 
 Open the app in Chrome (Android) or Safari (iOS) and use **Install app** / **Add to Home Screen**.
 
+Pull-to-refresh is disabled in the app. Instead it loads the latest version every time you launch it, and it re-fetches your readings whenever you return to it after more than 30 seconds in the background.
+
 Browsers only allow installing a web app and running its service worker over **HTTPS** (or on `localhost`). Over plain `http://192.168.x.x:3000` you can use the app in the browser, but you can't install it. See the next section.
 
 ## Running it on the internet, or over HTTPS
