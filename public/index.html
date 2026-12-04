@@ -110,13 +110,25 @@ input[type=color]:disabled{opacity:.5;cursor:default}
 .recent{display:none}
 
 /* ---------- History ---------- */
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.stats:empty{display:none}
-.stat{--c:transparent;background:var(--sc);border-radius:16px;padding:12px 16px;min-width:0}
-.stat .k{font-size:.75rem;color:var(--osv)}
-.stat .v{display:flex;align-items:center;gap:8px;font-size:1.375rem;font-weight:500;font-variant-numeric:tabular-nums}
+.hgrid{display:flex;flex-direction:column;gap:16px}
+#stats:empty{display:none}
+.sc-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.sc-h h2{margin:0}
+.st{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.st th{padding:8px 2px;font-size:.75rem;font-weight:500;color:var(--osv);text-align:left}
+.st thead th{text-align:center}
+.st tbody th{white-space:nowrap;padding-right:6px}
+.st td{padding:8px 2px;text-align:center}
+.st tbody tr>*{border-top:1px solid var(--outline-v)}
+.st .pv{font-weight:600}
 .legend{display:flex;gap:16px;margin-bottom:4px;font-size:.75rem;color:var(--osv)}
 .legend span{display:flex;align-items:center;gap:6px}
+.legend .btn{margin-left:auto;height:32px;padding:0 12px;white-space:nowrap}
+.hint{margin-top:8px;font-size:.75rem;color:var(--osv)}
+.hf{display:none}
+@media(hover:hover) and (pointer:fine){.hc{display:none}.hf{display:inline}}
+#chart{touch-action:pan-x pan-y;user-select:none;-webkit-user-select:none}
+#chart.zoomed{cursor:grab;touch-action:none}#chart.panning{cursor:grabbing}
 .legend i{width:16px;height:3px;border-radius:2px}
 #chart svg{display:block;width:100%;height:auto;color:var(--on-surface)}
 #chart text{fill:var(--osv);font-size:11px;font-family:var(--font)}
@@ -205,9 +217,7 @@ dialog p{color:var(--osv)}
  .status .sv{font-size:3.5rem}
 
  #hist .seg{max-width:420px}
- #hist .stats{gap:16px}
- #hist .stat{padding:16px 20px}
- #hist .stat .v{font-size:1.75rem}
+ #hist .hgrid{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);align-items:start}
  #hist{--cols:minmax(170px,1.3fr) 96px 96px 72px minmax(0,3fr) 48px}
  #hist .row{grid-template-columns:var(--cols);grid-template-areas:none;column-gap:16px;min-height:56px;padding:4px 8px 4px 24px}
  #hist .vals,#hist .meta{display:contents}
@@ -251,8 +261,14 @@ dialog p{color:var(--osv)}
 </section>
 <section id="hist" hidden>
  <div class="seg" id="rg" role="group" aria-label="Time range"></div>
- <div class="stats" id="stats"></div>
- <div class="card" id="chartcard"><div class="legend"><span><i class="ls"></i>Systolic</span><span><i class="ld"></i>Diastolic</span></div><div id="chart"></div></div>
+ <div class="hgrid">
+  <div class="card" id="stats"></div>
+  <div class="card" id="chartcard">
+   <div class="legend"><span><i class="ls"></i>Systolic</span><span><i class="ld"></i>Diastolic</span><button class="btn text" id="zr" type="button" hidden>Reset zoom</button></div>
+   <div id="chart"></div>
+   <p class="hint"><span class="hc">Pinch to zoom (sideways, up/down or diagonal), drag to pan, double-tap to reset.</span><span class="hf">Scroll to zoom time · Shift+scroll to zoom values · Ctrl+scroll for both · drag to pan · double-click to reset.</span></p>
+  </div>
+ </div>
  <div class="card list" id="lst" role="list"></div>
 </section>
 <section id="set" hidden></section>
@@ -334,33 +350,103 @@ const row=x=>`<div class="row" role="listitem"><div class="vals">${chip(x.sys,x.
 <button class="ib" data-del="${x.id}" aria-label="Delete reading from ${fmt(x.ts)}" title="Delete">${ico('del')}</button></div>`;
 function recent(){const D=R.slice(-6).reverse();$('#rec').innerHTML=D.length?D.map(row).join(''):'<p class="empty">No readings yet.</p>'}
 
-/* ---------- Chart ---------- */
-function chart(D){
- const w=Math.round($('#chart').clientWidth)||600,h=w<480?220:w<900?280:340,m=[12,12,28,40],
-  t=D.map(x=>+new Date(x.ts)),t0=Math.min(...t),t1=Math.max(...t),span=t1-t0;
- const lo=Math.min(...D.map(x=>x.dia))-10,hi=Math.max(...D.map(x=>x.sys))+10,iw=w-m[3]-m[1];
- const X=v=>m[3]+(span==0?iw/2:(v-t0)/span*iw),Y=v=>h-m[2]-(v-lo)/(hi-lo)*(h-m[0]-m[2]);let g='';
- for(let y=Math.ceil(lo/20)*20;y<hi;y+=20)g+=`<line class="gl" x1="${m[3]}" x2="${w-m[1]}" y1="${Y(y)}" y2="${Y(y)}" opacity=".6"/><text x="4" y="${Y(y)+4}">${y}</text>`;
- S.v.forEach(x=>{if(x[2]>0&&x[2]<999&&x[2]>lo&&x[2]<hi)g+=`<line x1="${m[3]}" x2="${w-m[1]}" y1="${Y(x[2])}" y2="${Y(x[2])}" stroke="${x[1]}" stroke-dasharray="4 4" opacity=".7"/>`});
- const fd=v=>new Date(v).toLocaleString([],span<2*864e5?{hour:'numeric',minute:'2-digit'}:{month:'short',day:'numeric'});
- const n=Math.max(2,Math.min(8,Math.floor(iw/120)));let xl='';
- if(span==0)xl=`<text x="${X(t0)}" y="${h-8}" text-anchor="middle">${fd(t0)}</text>`;
- else for(let i=0;i<n;i++){const v=t0+span*i/(n-1);xl+=`<text x="${X(v)}" y="${h-8}" text-anchor="${i==0?'start':i==n-1?'end':'middle'}">${fd(v)}</text>`}
+/* ---------- Chart (zoom + pan) ---------- */
+// Z holds the zoomed view in data units (time in ms, mmHg); null = fully zoomed out on that axis.
+let G=null,CD=null,Z={x:null,y:null},raf=0;
+const same=(a,b)=>a[0]==b[0]&&a[1]==b[1];
+const clampR=(a,b,f)=>{const n=b-a;if(n>=f[1]-f[0])return[f[0],f[1]];if(a<f[0])return[f[0],f[0]+n];if(b>f[1])return[f[1]-n,f[1]];return[a,b]};
+const minSpan=k=>k=='x'?Math.min(G.fx[1]-G.fx[0],Math.max((G.fx[1]-G.fx[0])/200,18e5)):Math.min(G.fy[1]-G.fy[0],10);
+function chartInit(D){
+ const w=Math.round($('#chart').clientWidth)||600,h=w<480?220:w<900?280:340,m=[12,12,28,40],t=D.map(x=>+new Date(x.ts));
+ let t0=Math.min(...t),t1=Math.max(...t);if(t1==t0){t0-=432e5;t1+=432e5}
+ G={w,h,m,pw:w-m[3]-m[1],ph:h-m[0]-m[2],fx:[t0,t1],fy:[Math.min(...D.map(x=>x.dia))-10,Math.max(...D.map(x=>x.sys))+10]};CD={D,t}}
+function view(){const x=clampR(...(Z.x||G.fx),G.fx),y=clampR(...(Z.y||G.fy),G.fy);Z.x=same(x,G.fx)?null:x;Z.y=same(y,G.fy)?null:y;return{x,y}}
+const setZoom=v=>{Z.x=same(v.x,G.fx)?null:v.x;Z.y=same(v.y,G.fy)?null:v.y};
+const dataAt=(v,px,py)=>({ax:v.x[0]+(px-G.m[3])/G.pw*(v.x[1]-v.x[0]),ay:v.y[0]+(1-(py-G.m[0])/G.ph)*(v.y[1]-v.y[0])});
+// New view in which data point (ax,ay) sits under pixel (px,py), scaled by sx/sy (>1 = zoom in). lx/ly lock an axis.
+function applyView(v0,{ax,ay,px,py,sx=1,sy=1,lx=false,ly=false}){
+ let[x0,x1]=v0.x,[y0,y1]=v0.y;
+ if(!lx){const n=Math.max(minSpan('x'),Math.min(G.fx[1]-G.fx[0],(x1-x0)/sx));x0=ax-(px-G.m[3])/G.pw*n;x1=x0+n;[x0,x1]=clampR(x0,x1,G.fx)}
+ if(!ly){const n=Math.max(minSpan('y'),Math.min(G.fy[1]-G.fy[0],(y1-y0)/sy));y0=ay-(1-(py-G.m[0])/G.ph)*n;y1=y0+n;[y0,y1]=clampR(y0,y1,G.fy)}
+ return{x:[x0,x1],y:[y0,y1]}}
+// "Nice" time ticks: minutes, hours or days aligned to local time, chosen to fit the width
+function xTicks(a,b,pw){const M=6e4,Hh=36e5,Dd=864e5,steps=[5*M,15*M,30*M,Hh,2*Hh,3*Hh,6*Hh,12*Hh,Dd,2*Dd,7*Dd,14*Dd,30*Dd,91*Dd,182*Dd,365*Dd];
+ const lw=s=>s<Hh?104:s<Dd?92:s<91*Dd?60:72,ok=s=>(b-a)/s<=Math.max(2,Math.floor(pw/lw(s))),step=steps.find(ok)||steps[steps.length-1];
+ const d=new Date(a);
+ if(step<Hh){d.setSeconds(0,0);const n=step/M;d.setMinutes(Math.floor(d.getMinutes()/n)*n)}
+ else if(step<Dd){d.setMinutes(0,0,0);const n=step/Hh;d.setHours(Math.floor(d.getHours()/n)*n)}
+ else d.setHours(0,0,0,0);
+ const out=[];let t=+d;
+ while(t<=b&&out.length<60){if(t>=a)out.push(t);if(step<Dd)t+=step;else{const e=new Date(t);e.setDate(e.getDate()+step/Dd);t=+e}}
+ return{ticks:out,step}}
+function draw(){
+ const el=$('#chart');if(!G||!CD){el.innerHTML='';return}
+ const v=view(),{w,h,m,pw,ph}=G,[x0,x1]=v.x,[y0,y1]=v.y,{D,t}=CD,X=a=>m[3]+(a-x0)/(x1-x0)*pw,Y=a=>h-m[2]-(a-y0)/(y1-y0)*ph;
+ let g='',yl='',xl='';
+ const ys=[1,2,5,10,20,50,100].find(s=>(y1-y0)/s<=Math.max(3,Math.floor(ph/34)))||100;
+ for(let y=Math.ceil(y0/ys)*ys;y<=y1;y+=ys){g+=`<line class="gl" x1="${m[3]}" x2="${w-m[1]}" y1="${Y(y)}" y2="${Y(y)}" opacity=".6"/>`;yl+=`<text x="4" y="${Y(y)+4}">${y}</text>`}
+ S.v.forEach(x=>{if(x[2]>0&&x[2]<999&&x[2]>y0&&x[2]<y1)g+=`<line x1="${m[3]}" x2="${w-m[1]}" y1="${Y(x[2])}" y2="${Y(x[2])}" stroke="${x[1]}" stroke-dasharray="4 4" opacity=".7"/>`});
+ const{ticks,step}=xTicks(x0,x1,pw),o=step<864e5?{month:'short',day:'numeric',hour:'numeric',...(step<36e5?{minute:'2-digit'}:{})}:step>=91*864e5?{month:'short',year:'numeric'}:{month:'short',day:'numeric'};
+ ticks.forEach(a=>{const px=X(a),an=px<m[3]+34?'start':px>w-m[1]-34?'end':'middle';xl+=`<text x="${px}" y="${h-8}" text-anchor="${an}">${new Date(a).toLocaleString([],o)}</text>`});
  const ln=(k,c)=>`<polyline class="${c}" points="${D.map((x,i)=>X(t[i])+','+Y(x[k])).join(' ')}"/>`;
- const dots=k=>D.map((x,i)=>`<circle cx="${X(t[i])}" cy="${Y(x[k])}" r="4.5" fill="${cat(x.sys,x.dia)[1]}" stroke="var(--sc)" stroke-width="1.5"><title>${fmt(x.ts)} — ${x.sys}/${x.dia}${x.pulse!=null?', pulse '+x.pulse:''}</title></circle>`).join('');
- return`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Blood pressure chart">${g}${ln('sys','ls')}${ln('dia','ld')}${dots('sys')}${dots('dia')}${xl}</svg>`}
+ const dots=k=>D.map((x,i)=>{const px=X(t[i]),py=Y(x[k]);if(px<m[3]-8||px>w-m[1]+8||py<m[0]-8||py>h-m[2]+8)return'';
+  return`<circle cx="${px}" cy="${py}" r="4.5" fill="${cat(x.sys,x.dia)[1]}" stroke="var(--sc)" stroke-width="1.5"><title>${fmt(x.ts)} — ${x.sys}/${x.dia}${x.pulse!=null?', pulse '+x.pulse:''}</title></circle>`}).join('');
+ el.innerHTML=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Blood pressure chart"><defs><clipPath id="cp"><rect x="${m[3]-6}" y="${m[0]-6}" width="${pw+12}" height="${ph+12}"/></clipPath></defs>${yl}${xl}<g clip-path="url(#cp)">${g}${ln('sys','ls')}${ln('dia','ld')}${dots('sys')}${dots('dia')}</g></svg>`;
+ const zm=!!(Z.x||Z.y);$('#zr').hidden=!zm;el.classList.toggle('zoomed',zm)}
+const redraw=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})};
+const resetZoom=()=>{Z={x:null,y:null};draw()};
+$('#zr').onclick=resetZoom;
+
+(()=>{ // input handling: mouse wheel / drag, touch pinch / drag / double-tap
+ const ch=$('#chart'),loc=(cx,cy)=>{const r=ch.getBoundingClientRect();return[cx-r.left,cy-r.top]};
+ ch.addEventListener('wheel',e=>{if(!G||!CD)return;
+  const[px,py]=loc(e.clientX,e.clientY),v=view(),a=dataAt(v,px,py),both=e.ctrlKey||e.metaKey;let d=e.deltaY||e.deltaX,nv;
+  if(e.deltaMode==1)d*=16;else if(e.deltaMode==2)d*=100;
+  if(!e.shiftKey&&!both&&Math.abs(e.deltaX)>Math.abs(e.deltaY))nv=applyView(v,{...a,px:px-e.deltaX,py,ly:true}); // sideways swipe pans
+  else{const f=Math.exp(-d*(both?.01:.002)),mode=both?'xy':e.shiftKey?'y':'x'; // wheel = time, Shift = values, Ctrl/pinch = both
+   nv=applyView(v,{...a,px,py,sx:mode!='y'?f:1,sy:mode!='x'?f:1,lx:mode=='y',ly:mode=='x'})}
+  if(same(nv.x,v.x)&&same(nv.y,v.y)){if(both)e.preventDefault();return} // nothing to zoom: let the page scroll
+  e.preventDefault();setZoom(nv);redraw()},{passive:false});
+ // mouse: drag to pan (only once zoomed). touch/pen: 1 pointer pans, 2 pointers pinch.
+ let drag=null,T=null,last=null;const P=new Map();
+ const pan=(x,y)=>{const v=view();return{type:'pan',x,y,t:Date.now(),moved:false,v,...dataAt(v,x,y)}};
+ // the pinch direction picks the axis: mostly horizontal = time, mostly vertical = values, diagonal = both
+ const pinch=()=>{const[a,b]=[...P.values()],dx=Math.abs(a[0]-b[0]),dy=Math.abs(a[1]-b[1]),ang=Math.atan2(dy,dx)*180/Math.PI,v=view();
+  return{type:'pinch',mode:ang<30?'x':ang>60?'y':'xy',d0:Math.max(Math.hypot(dx,dy),24),v,...dataAt(v,(a[0]+b[0])/2,(a[1]+b[1])/2)}};
+ ch.addEventListener('pointerdown',e=>{if(!G||!CD)return;const p=loc(e.clientX,e.clientY);
+  if(e.pointerType=='mouse'){if(e.button!==0||!(Z.x||Z.y))return;const v=view();drag={v,...dataAt(v,p[0],p[1])};ch.setPointerCapture(e.pointerId);ch.classList.add('panning');return}
+  P.set(e.pointerId,p);T=P.size>=2?pinch():pan(p[0],p[1])});
+ ch.addEventListener('pointermove',e=>{const p=loc(e.clientX,e.clientY);
+  if(e.pointerType=='mouse'){if(drag){setZoom(applyView(drag.v,{ax:drag.ax,ay:drag.ay,px:p[0],py:p[1]}));redraw()}return}
+  if(!T||!P.has(e.pointerId))return;P.set(e.pointerId,p);
+  if(P.size>=2){if(T.type!='pinch')T=pinch();
+   const[a,b]=[...P.values()],s=Math.hypot(a[0]-b[0],a[1]-b[1])/T.d0;
+   setZoom(applyView(T.v,{ax:T.ax,ay:T.ay,px:(a[0]+b[0])/2,py:(a[1]+b[1])/2,sx:T.mode!='y'?s:1,sy:T.mode!='x'?s:1,lx:T.mode=='y',ly:T.mode=='x'}));redraw();return}
+  if(T.type=='pan'){if(Math.hypot(p[0]-T.x,p[1]-T.y)>8)T.moved=true;
+   if(Z.x||Z.y){setZoom(applyView(T.v,{ax:T.ax,ay:T.ay,px:p[0],py:p[1]}));redraw()}}}); // (CSS: an un-zoomed chart lets the page scroll; a zoomed one captures the drag)
+ const up=e=>{
+  if(e.pointerType=='mouse'){drag=null;ch.classList.remove('panning');return}
+  P.delete(e.pointerId);
+  if(P.size==1&&T&&T.type=='pinch'){const[x,y]=[...P.values()][0];T=pan(x,y);T.moved=true;return}
+  if(P.size==0){
+   if(e.type=='pointerup'&&T&&T.type=='pan'&&!T.moved&&Date.now()-T.t<300){const n=Date.now(); // double-tap resets
+    if(last&&n-last.t<350&&Math.hypot(T.x-last.x,T.y-last.y)<30){if(Z.x||Z.y)resetZoom();last=null}else last={t:n,x:T.x,y:T.y}}
+   T=null}};
+ ch.addEventListener('pointerup',up);ch.addEventListener('pointercancel',up);
+ ch.addEventListener('dblclick',()=>{if(G&&(Z.x||Z.y))resetZoom()});
+})();
 
 /* ---------- History ---------- */
 function hist(){
  $('#rg').innerHTML=[[7,'7 days'],[30,'30 days'],[90,'90 days'],[0,'All']].map(([d,l])=>`<button class="${rg==d?'on':''}" data-d="${d}" aria-pressed="${rg==d}">${rg==d?ico('chk'):''}${l}</button>`).join('');
  const cut=rg?Date.now()-rg*864e5:0,D=R.filter(x=>+new Date(x.ts)>=cut);
- const av=k=>{const a=D.filter(x=>x[k]!=null);return a.length?Math.round(a.reduce((s,x)=>s+x[k],0)/a.length):null};
- const as=av('sys'),ad=av('dia'),ap=av('pulse');
- $('#stats').innerHTML=D.length?`<div class="stat"><div class="k">Readings</div><div class="v">${D.length}</div></div><div class="stat" style="--c:${cat(as,ad)[1]}"><div class="k">Average</div><div class="v"><span class="dot"></span>${as}/${ad}</div></div><div class="stat"><div class="k">Avg pulse</div><div class="v">${ap??'–'}</div></div>`:'';
+ const agg=k=>{const a=D.map(x=>x[k]).filter(v=>v!=null);return a.length?{avg:Math.round(a.reduce((s,v)=>s+v,0)/a.length),min:Math.min(...a),max:Math.max(...a)}:null};
+ const rows=[['Systolic',agg('sys'),v=>chip(v,v,null)],['Diastolic',agg('dia'),v=>chip(v,null,v)],['Pulse',agg('pulse'),v=>`<span class="pv">${v}</span>`]];
+ $('#stats').innerHTML=D.length?`<div class="sc-h"><h2>Summary</h2><span class="mut">${D.length} reading${D.length==1?'':'s'}</span></div><table class="st"><thead><tr><th></th><th>Average</th><th>Min</th><th>Max</th></tr></thead><tbody>${rows.map(([l,a,f])=>`<tr><th scope="row">${l}</th>${['avg','min','max'].map(k=>`<td>${a?f(a[k]):'–'}</td>`).join('')}</tr>`).join('')}</tbody></table>`:'';
  $('#chartcard').hidden=!D.length;
- if(D.length)$('#chart').innerHTML=chart(D);
+ if(D.length){chartInit(D);draw()}else{G=CD=null}
  $('#lst').innerHTML=D.length?'<div class="row hd" aria-hidden="true"><span>When</span><span>Systolic</span><span>Diastolic</span><span>Pulse</span><span>Note</span><span></span></div>'+D.slice().reverse().map(row).join(''):'<p class="empty">No readings in this range.</p>'}
-$('#hist').onclick=e=>{const b=e.target.closest('button[data-d]');if(b){rg=+b.dataset.d;hist()}};
+$('#hist').onclick=e=>{const b=e.target.closest('button[data-d]');if(b){rg=+b.dataset.d;Z={x:null,y:null};hist()}};
 let lw=innerWidth,rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(innerWidth!=lw){lw=innerWidth;if(!$('#hist').hidden)hist()}},150)});
 
 /* ---------- Dialog (confirm, or ask for a new password) ---------- */

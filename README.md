@@ -7,7 +7,7 @@ A small, self-hosted blood pressure tracker. It runs as a single Docker containe
 ## Features
 
 - **Fast entry**: scroll wheels (or type) for systolic, diastolic and pulse, with an instant colour-coded category as you pick the numbers
-- **History**: 7 / 30 / 90 days or all time, with a chart, averages, and a per-reading list
+- **History**: 7 / 30 / 90 days or all time, with a summary table (average, min and max for systolic, diastolic and pulse), an interactive chart you can zoom and pan, and a per-reading list
 - **Delete** any reading (with confirmation)
 - **Blood pressure standards**: JNC 7, AHA/ACC 2017, ESC/ESH 2018, or fully custom categories and colours
 - **Multiple users**: each person has their own private readings; the admin can add users, reset passwords and remove users
@@ -19,6 +19,8 @@ A small, self-hosted blood pressure tracker. It runs as a single Docker containe
 <summary>More screenshots</summary>
 
 ![Desktop history](docs/desktop-history.png)
+
+![Desktop history, chart zoomed in](docs/desktop-history-zoomed.png)
 
 ![Desktop add screen, dark theme](docs/desktop-add-dark.png)
 
@@ -72,6 +74,26 @@ Because of this, the admin password cannot be changed from inside the app (the c
 - Everyone only ever sees their own readings, including the admin. There is no way to view another user's data through the app.
 - Usernames are case-insensitive. Passwords must be 8-200 characters.
 - Resetting a password, or a user changing their own, signs out that user's other devices.
+
+## Zooming the history chart
+
+The chart starts fully zoomed out. Zoom in to inspect a few days or a single reading. The axis labels adapt (days when zoomed out, hours and minutes when zoomed in). A **Reset zoom** button appears while zoomed, and changing the date range resets the zoom.
+
+| | Desktop (mouse / trackpad) | Phone / tablet (touch) |
+| --- | --- | --- |
+| Zoom time (horizontal) | Scroll wheel | Pinch sideways |
+| Zoom values (vertical) | `Shift` + scroll | Pinch up and down |
+| Zoom both | `Ctrl` / `⌘` + scroll, or trackpad pinch | Pinch diagonally |
+| Pan | Drag, or swipe sideways on a trackpad | Drag with one finger |
+| Reset | Double-click | Double-tap |
+
+Notes:
+
+- Zooming is centred on the cursor or between your fingers.
+- **Mouse:** the wheel zooms while the cursor is over the chart. When the chart can't zoom out any further, the wheel scrolls the page instead, so you never get stuck.
+- **Touch:** an un-zoomed chart lets the page scroll normally. Once zoomed, one-finger drags move the chart instead of the page, so scroll the page by swiping outside the chart (or reset the zoom).
+- Zoom stops at about 30 minutes and 10 mmHg.
+- The summary table and the list below the chart always cover the whole selected date range, regardless of zoom.
 
 ## Install on your phone (PWA)
 
