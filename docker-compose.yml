@@ -18,4 +18,3 @@ services:
       # X-Forwarded-Proto (the session cookie then gets the Secure flag).
       # COOKIE_SECURE: "1"
     restart: unless-stopped
-/Volumes/external2TB/m4_data/Downloads/bp-tracker-2/README.md
