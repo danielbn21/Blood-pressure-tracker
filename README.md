@@ -102,15 +102,13 @@ In the box plot and histogram views the summary table lists everything: max, 95t
 
 ## Readings by category
 
-Below the summary there is a **Readings by category** table. It shows, for every range of a blood pressure standard, what percentage of the readings in the selected date range fell into it, with the count, a bar for each range, and an overall stacked bar.
+Below the summary there is a **Readings by category** table. For every range of a blood pressure standard it shows, side by side, the share of readings in the selected date range that fell into it by **systolic** and by **diastolic**, each with the count, the mmHg range and a bar, plus a stacked bar per column.
 
-- **Standard**: JNC 7, AHA/ACC 2017 or ESC/ESH 2018 (plus "Custom" if you have edited the categories in Settings). It starts on the standard you chose in Settings.
-- **Reading**: *Both (higher)*, *Systolic* or *Diastolic*.
-  - *Both* puts each reading in the highest category reached by either number, which is how the guidelines classify a measurement. Ranges are shown as systolic / diastolic.
-  - *Systolic* and *Diastolic* classify by that one number only. Some categories are defined by one number alone (for example AHA/ACC's "Elevated" has no diastolic range), and these show `<80` or `n/a` with 0 readings.
-- A **Low** row (readings below your low thresholds, 90/60 by default) is always included, so the rows add up to 100%.
-- Percentages are shown to one decimal and always add up to exactly 100.0.
-- This is a view only. Changing the standard here does not change the colours used elsewhere in the app; that is still set in Settings. Both dropdown choices are remembered.
+- **Standard**: JNC 7, AHA/ACC 2017 or ESC/ESH 2018 (plus "Custom" if you have edited the categories in Settings). It starts on the standard you chose in Settings. This is the only dropdown; the systolic and diastolic columns are always shown together.
+- Each column classifies by its own number only. Some categories are defined by one number alone (for example AHA/ACC's "Elevated" has no diastolic range), and these show `<80` or `n/a` with 0 readings.
+- A **Low** row (readings below your low thresholds, 90/60 by default) is always included, so each column adds up to 100%.
+- Percentages are shown to one decimal and each column always adds up to exactly 100.0.
+- This is a view only. Changing the standard here does not change the colours used elsewhere in the app; that is still set in Settings. The dropdown choice is remembered.
 
 ## Zooming the trend chart and the box plot
 

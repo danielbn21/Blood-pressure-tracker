@@ -124,6 +124,10 @@ input[type=color]:disabled{opacity:.5;cursor:default}
 .st tbody tr>*{border-top:1px solid var(--outline-v)}
 .st .pv{font-weight:600}
 .cc{display:flex;gap:8px;margin:12px 0 14px}.cc .tf{flex:1;min-width:0}
+.sk{display:flex;align-items:center;gap:8px;margin:0 0 6px}.sk .mut{width:2.2em;font-size:.75rem}.sk .stack{flex:1;margin:0}
+.ct{margin-top:8px}.ct thead th:first-child{text-align:left}.ct tbody th{white-space:normal;font-size:.9375rem;font-weight:500;color:var(--on-surface)}.ct td{padding:8px 6px;text-align:left;vertical-align:top;width:34%}
+.ct .dot{display:inline-block;margin-right:8px;vertical-align:middle}
+.cv{display:flex;justify-content:space-between;align-items:baseline;gap:6px}.cv b{font-weight:700}.cv .mut{font-size:.8125rem}.cr{font-size:.75rem;margin-bottom:4px}
 .stack{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:0 0 6px;background:var(--outline-v)}
 .stack i{display:block;height:100%}
 .rr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:center;padding:9px 0;border-top:1px solid var(--outline-v)}
@@ -538,24 +542,24 @@ const rangeData=()=>{const cut=rg?Date.now()-rg*864e5:0;return R.filter(x=>+new 
 function renderCats(D){
  const el=$('#cats');if(!D.length){el.hidden=true;return}el.hidden=false;
  let rk=S.rs;if(!SHORT[rk]||(rk=='custom'&&S.p!='custom'))rk=S.p!='custom'&&SHORT[S.p]?S.p:(S.p=='custom'?'custom':'jnc');
- const mt=['sys','dia','both'].includes(S.rm)?S.rm:'both',sc=schemeOf(rk),nc=sc.v.length,n=D.length,cnt=Array(nc+1).fill(0);
- D.forEach(x=>{cnt[catIdx(sc,mt=='dia'?null:x.sys,mt=='sys'?null:x.dia)+1]++});
- const rows=[];let na=false;
- for(let idx=0;idx<=nc;idx++){const j=idx-1,name=j<0?'Low':sc.v[j][0],col=j<0?LOW:sc.v[j][1],c=cnt[idx],p=c/n*100;
-  const rs=mt=='sys'?rangeStr(sc,j,2):mt=='dia'?rangeStr(sc,j,3):`${rangeStr(sc,j,2)} / ${rangeStr(sc,j,3)}`;if(rs=='n/a')na=true;
-  rows.push({name,col,c,p,rs})}
- // round to 0.1% so the shown values add up to exactly 100.0 (largest-remainder method)
- const tn=rows.map(r=>r.p*10),fl=tn.map(Math.floor);let rem=1000-fl.reduce((a,b)=>a+b,0);
- tn.map((v,i)=>[v-fl[i],i]).sort((a,b)=>b[0]-a[0]).slice(0,rem).forEach(([,i])=>fl[i]++);
- rows.forEach((r,i)=>r.pd=(fl[i]/10).toFixed(1));
+ const sc=schemeOf(rk),nc=sc.v.length,n=D.length;
+ // each column classifies by its own number only; shares rounded to 0.1% (largest-remainder) so each column adds up to 100.0
+ const col=f=>{const cnt=Array(nc+1).fill(0);D.forEach(x=>{cnt[catIdx(sc,f==2?x.sys:null,f==3?x.dia:null)+1]++});
+  const tn=cnt.map(c=>c/n*1000),fl=tn.map(Math.floor);let rem=1000-fl.reduce((a,b)=>a+b,0);
+  tn.map((v,i)=>[v-fl[i],i]).sort((a,b)=>b[0]-a[0]).slice(0,rem).forEach(([,i])=>fl[i]++);
+  return cnt.map((c,i)=>({c,p:c/n*100,pd:(fl[i]/10).toFixed(1),rs:rangeStr(sc,i-1,f)}))};
+ const sy=col(2),di=col(3);let na=false;
+ const rows=sy.map((s,i)=>{const j=i-1;if(s.rs=='n/a'||di[i].rs=='n/a')na=true;return{name:j<0?'Low':sc.v[j][0],col:j<0?LOW:sc.v[j][1],s,d:di[i]}});
  const opt=(v,l,cur)=>`<option value="${v}" ${cur==v?'selected':''}>${l}</option>`;
+ const stack=(k,l)=>`<div class="sk"><span class="mut">${l}</span><div class="stack" role="img" aria-label="Share of readings by ${l.toLowerCase()} category">${rows.map(r=>r[k].c?`<i style="width:${r[k].p}%;background:${r.col}" title="${esc(r.name)}: ${r[k].pd}%"></i>`:'').join('')}</div></div>`;
+ const cell=(r,k)=>`<td><div class="cv"><b>${r[k].pd}%</b><span class="mut">${r[k].c}</span></div><div class="cr mut">${r[k].rs}</div><div class="bar"><i style="width:${r[k].p}%;background:${r.col}"></i></div></td>`;
  el.innerHTML=`<div class="sc-h"><h2>Readings by category</h2><span class="mut">${n} reading${n==1?'':'s'}</span></div>
-<div class="cc"><div class="tf sel"><select id="rs">${['jnc','aha','esc',...(S.p=='custom'?['custom']:[])].map(k=>opt(k,SHORT[k],rk)).join('')}</select><label for="rs">Standard</label></div>
-<div class="tf sel"><select id="rm">${opt('both','Both (higher)',mt)}${opt('sys','Systolic',mt)}${opt('dia','Diastolic',mt)}</select><label for="rm">Reading</label></div></div>
-<div class="stack" role="img" aria-label="Share of readings by category">${rows.map(r=>r.c?`<i style="width:${r.p}%;background:${r.col}" title="${esc(r.name)}: ${r.pd}%"></i>`:'').join('')}</div>
-<div role="list">${rows.map(r=>`<div class="rr" role="listitem" style="--c:${r.col}"><div class="rl"><span class="dot"></span><b>${esc(r.name)}</b><span class="mut">${r.rs}</span></div><div class="rp"><b>${r.pd}%</b><span class="mut">${r.c}</span></div><div class="bar"><i style="width:${r.p}%;background:${r.col}"></i></div></div>`).join('')}</div>
-<p class="note">${mt=='both'?'Ranges are systolic / diastolic, in mmHg. Each reading counts in the highest category reached by either number.':mt=='sys'?'Based on systolic only (mmHg).':'Based on diastolic only (mmHg).'}${na?' n/a: that category is defined by systolic only.':''}</p>`}
-$('#hist').addEventListener('change',e=>{const t=e.target;if(t.id!='rs'&&t.id!='rm')return;if(t.id=='rs')S.rs=t.value;else S.rm=t.value;persist();renderCats(rangeData())});
+<div class="cc"><div class="tf sel"><select id="rs">${['jnc','aha','esc',...(S.p=='custom'?['custom']:[])].map(k=>opt(k,SHORT[k],rk)).join('')}</select><label for="rs">Standard</label></div></div>
+${stack('s','Sys')}${stack('d','Dia')}
+<table class="st ct"><thead><tr><th scope="col">Category</th><th scope="col">Systolic</th><th scope="col">Diastolic</th></tr></thead>
+<tbody>${rows.map(r=>`<tr style="--c:${r.col}"><th scope="row"><span class="dot"></span>${esc(r.name)}</th>${cell(r,'s')}${cell(r,'d')}</tr>`).join('')}</tbody></table>
+<p class="note">Ranges are in mmHg. Systolic and diastolic are each classified on their own number.${na?' n/a: that category is defined by the other number only.':''}</p>`}
+$('#hist').addEventListener('change',e=>{const t=e.target;if(t.id!='rs')return;S.rs=t.value;persist();renderCats(rangeData())});
 
 /* ---------- History ---------- */
 function hist(){
