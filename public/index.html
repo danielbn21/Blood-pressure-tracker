@@ -112,6 +112,7 @@ input[type=color]:disabled{opacity:.5;cursor:default}
 
 /* ---------- History ---------- */
 .hgrid{display:flex;flex-direction:column;gap:16px}
+@media(max-width:839px){#stats{order:1}#chartcard{order:2}#cats{order:3}.hgrid.dist #chartcard{order:1}.hgrid.dist #stats{order:2}#cats .rl .mut{flex-basis:100%;margin:-2px 0 0 20px}} /* phones: in the distribution views, plot first, numbers after */
 #stats:empty{display:none}
 .sc-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
 .sc-h h2{margin:0}
@@ -122,9 +123,25 @@ input[type=color]:disabled{opacity:.5;cursor:default}
 .st td{padding:8px 2px;text-align:center}
 .st tbody tr>*{border-top:1px solid var(--outline-v)}
 .st .pv{font-weight:600}
+.cc{display:flex;gap:8px;margin:12px 0 14px}.cc .tf{flex:1;min-width:0}
+.stack{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:0 0 6px;background:var(--outline-v)}
+.stack i{display:block;height:100%}
+.rr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:center;padding:9px 0;border-top:1px solid var(--outline-v)}
+.rl{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.rl b{font-weight:500}.rl .mut{font-size:.8125rem}
+.rp{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.rp b{font-weight:700}.rp .mut{font-size:.8125rem;margin-left:6px}
+.bar{grid-column:1/-1;height:6px;border-radius:3px;background:color-mix(in srgb,var(--on-surface) 8%,transparent);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px}
+.note{margin-top:10px;font-size:.75rem;color:var(--osv)}
+.st tr.hl>*{font-weight:700;background:color-mix(in srgb,var(--primary) 10%,transparent)}
+.st tbody th{font-weight:500}
+.st .num2{font-variant-numeric:tabular-nums}
+.st.d td,.st.d th{padding:5px 2px}
+#chart .empty{padding:48px 8px}
 .legend{display:flex;gap:16px;margin-bottom:4px;font-size:.75rem;color:var(--osv)}
 .legend span{display:flex;align-items:center;gap:6px}
 .legend .btn{margin-left:auto;height:32px;padding:0 12px;white-space:nowrap}
+.seg-s{margin-bottom:12px}
 .hint{margin-top:8px;font-size:.75rem;color:var(--osv)}
 .hf{display:none}
 @media(hover:hover) and (pointer:fine){.hc{display:none}.hf{display:inline}}
@@ -218,7 +235,11 @@ dialog p{color:var(--osv)}
  .status .sv{font-size:3.5rem}
 
  #hist .seg{max-width:420px}
- #hist .hgrid{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);align-items:start}
+ #hist .hgrid{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);grid-template-areas:"s c" "k k";align-items:start}
+ #stats{grid-area:s}#chartcard{grid-area:c}#cats{grid-area:k}
+ #cats .cc{max-width:520px}
+ #cats .rr{grid-template-columns:minmax(230px,1.2fr) minmax(0,2.4fr) 120px;column-gap:24px;padding:11px 4px}
+ #cats .rl{order:1}#cats .bar{order:2;grid-column:auto}#cats .rp{order:3}
  #hist{--cols:minmax(170px,1.3fr) 96px 96px 72px minmax(0,3fr) 48px}
  #hist .row{grid-template-columns:var(--cols);grid-template-areas:none;column-gap:16px;min-height:56px;padding:4px 8px 4px 24px}
  #hist .vals,#hist .meta{display:contents}
@@ -265,10 +286,14 @@ dialog p{color:var(--osv)}
  <div class="hgrid">
   <div class="card" id="stats"></div>
   <div class="card" id="chartcard">
-   <div class="legend"><span><i class="ls"></i>Systolic</span><span><i class="ld"></i>Diastolic</span><button class="btn text" id="zr" type="button" hidden>Reset zoom</button></div>
+   <div class="seg seg-s" id="cm" role="group" aria-label="Chart type"></div>
+   <div class="seg seg-s" id="hm" role="group" aria-label="Histogram of" hidden></div>
+   <div class="legend" id="lgT"><div id="lgS" style="display:flex;gap:16px"><span><i class="ls"></i>Systolic</span><span><i class="ld"></i>Diastolic</span></div><button class="btn text" id="zr" type="button" hidden>Reset zoom</button></div>
    <div id="chart"></div>
-   <p class="hint"><span class="hc">Pinch to zoom (sideways, up/down or diagonal), drag to pan, double-tap to reset.</span><span class="hf">Scroll to zoom time · Shift+scroll to zoom values · Ctrl+scroll for both · drag to pan · double-click to reset.</span></p>
+   <p class="hint" id="hintD" hidden></p>
+   <p class="hint" id="hintT"><span class="hc">Pinch to zoom (sideways, up/down or diagonal), drag to pan, double-tap to reset.</span><span class="hf">Scroll to zoom time · Shift+scroll to zoom values · Ctrl+scroll for both · drag to pan · double-click to reset.</span></p>
   </div>
+  <div class="card" id="cats" hidden></div>
  </div>
  <div class="card list" id="lst" role="list"></div>
 </section>
@@ -304,7 +329,8 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 let S,ME=null; // S = this user's display settings, kept in this browser (per user)
 function loadS(){let s=null;try{s=JSON.parse(localStorage.getItem('bp:'+ME.id)||(ME.id==1?localStorage.getItem('bp'):null))}catch{}
  S=s||{p:'jnc',L:[...P.jnc.L],v:clone(P.jnc.v),start:'last'}}
-const save=()=>{try{localStorage.setItem('bp:'+ME.id,JSON.stringify(S))}catch{}upd();if(!$('#hist').hidden)hist();recent()};
+const persist=()=>{try{localStorage.setItem('bp:'+ME.id,JSON.stringify(S))}catch{}};
+const save=()=>{persist();upd();if(!$('#hist').hidden)hist();recent()};
 // category: highest level reached by either number; null skips that number
 const cat=(s,d)=>{let i=0;S.v.forEach((x,j)=>{if((s!=null&&s>=x[2])||(d!=null&&d>=x[3]))i=j});
  const lo=(s!=null&&s<S.L[0])||(d!=null&&d<S.L[1]);return i==0&&lo?['Low',LOW,-1]:[S.v[i][0],S.v[i][1],i]};
@@ -353,10 +379,11 @@ function recent(){const D=R.slice(-6).reverse();$('#rec').innerHTML=D.length?D.m
 
 /* ---------- Chart (zoom + pan) ---------- */
 // Z holds the zoomed view in data units (time in ms, mmHg); null = fully zoomed out on that axis.
-let G=null,CD=null,Z={x:null,y:null},raf=0;
+const ZS={trend:{x:null,y:null},box:{x:null,y:null}}; // each zoomable chart keeps its own zoom
+let G=null,CD=null,Z=ZS.trend,raf=0;
 const same=(a,b)=>a[0]==b[0]&&a[1]==b[1];
 const clampR=(a,b,f)=>{const n=b-a;if(n>=f[1]-f[0])return[f[0],f[1]];if(a<f[0])return[f[0],f[0]+n];if(b>f[1])return[f[1]-n,f[1]];return[a,b]};
-const minSpan=k=>k=='x'?Math.min(G.fx[1]-G.fx[0],Math.max((G.fx[1]-G.fx[0])/200,18e5)):Math.min(G.fy[1]-G.fy[0],10);
+const minSpan=k=>G.kind=='box'?(k=='x'?.8:Math.min(G.fy[1]-G.fy[0],8)):k=='x'?Math.min(G.fx[1]-G.fx[0],Math.max((G.fx[1]-G.fx[0])/200,18e5)):Math.min(G.fy[1]-G.fy[0],10);
 function chartInit(D){
  const w=Math.round($('#chart').clientWidth)||600,h=w<480?220:w<900?280:340,m=[12,12,28,40],t=D.map(x=>+new Date(x.ts));
  let t0=Math.min(...t),t1=Math.max(...t);if(t1==t0){t0-=432e5;t1+=432e5}
@@ -394,8 +421,9 @@ function draw(){
   return`<circle cx="${px}" cy="${py}" r="4.5" fill="${cat(x.sys,x.dia)[1]}" stroke="var(--sc)" stroke-width="1.5"><title>${fmt(x.ts)} — ${x.sys}/${x.dia}${x.pulse!=null?', pulse '+x.pulse:''}</title></circle>`}).join('');
  el.innerHTML=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Blood pressure chart"><defs><clipPath id="cp"><rect x="${m[3]-6}" y="${m[0]-6}" width="${pw+12}" height="${ph+12}"/></clipPath></defs>${yl}${xl}<g clip-path="url(#cp)">${g}${ln('sys','ls')}${ln('dia','ld')}${dots('sys')}${dots('dia')}</g></svg>`;
  const zm=!!(Z.x||Z.y);$('#zr').hidden=!zm;el.classList.toggle('zoomed',zm)}
-const redraw=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})};
-const resetZoom=()=>{Z={x:null,y:null};draw()};
+const paint=()=>G&&G.kind=='box'?drawBox():draw();
+const redraw=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;paint()})};
+const resetZoom=()=>{Z.x=Z.y=null;paint()};
 $('#zr').onclick=resetZoom;
 
 (()=>{ // input handling: mouse wheel / drag, touch pinch / drag / double-tap
@@ -404,7 +432,7 @@ $('#zr').onclick=resetZoom;
   const[px,py]=loc(e.clientX,e.clientY),v=view(),a=dataAt(v,px,py),both=e.ctrlKey||e.metaKey;let d=e.deltaY||e.deltaX,nv;
   if(e.deltaMode==1)d*=16;else if(e.deltaMode==2)d*=100;
   if(!e.shiftKey&&!both&&Math.abs(e.deltaX)>Math.abs(e.deltaY))nv=applyView(v,{...a,px:px-e.deltaX,py,ly:true}); // sideways swipe pans
-  else{const f=Math.exp(-d*(both?.01:.002)),mode=both?'xy':e.shiftKey?'y':'x'; // wheel = time, Shift = values, Ctrl/pinch = both
+  else{const bx=G.kind=='box',f=Math.exp(-d*(both?.01:.002)),mode=both?'xy':e.shiftKey?(bx?'x':'y'):(bx?'y':'x'); // wheel = main axis (time on Trend, values on Box plot), Shift = the other axis, Ctrl/pinch = both
    nv=applyView(v,{...a,px,py,sx:mode!='y'?f:1,sy:mode!='x'?f:1,lx:mode=='y',ly:mode=='x'})}
   if(same(nv.x,v.x)&&same(nv.y,v.y)){if(both)e.preventDefault();return} // nothing to zoom: let the page scroll
   e.preventDefault();setZoom(nv);redraw()},{passive:false});
@@ -437,17 +465,131 @@ $('#zr').onclick=resetZoom;
  ch.addEventListener('dblclick',()=>{if(G&&(Z.x||Z.y))resetZoom()});
 })();
 
+/* ---------- Distribution statistics ---------- */
+const UNIT={sys:'mmHg',dia:'mmHg',pulse:'bpm'},NAMES={sys:'Systolic',dia:'Diastolic',pulse:'Pulse'};
+const pct=(a,p)=>{const i=(a.length-1)*p,l=Math.floor(i),h=Math.ceil(i);return a[l]+(a[h]-a[l])*(i-l)}; // linear interpolation (same as Excel PERCENTILE.INC / NumPy default)
+function dstats(D,k){const a=D.map(x=>x[k]).filter(v=>v!=null).sort((x,y)=>x-y),n=a.length;if(!n)return null;
+ const mean=a.reduce((t,v)=>t+v,0)/n,sd=n>1?Math.sqrt(a.reduce((t,v)=>t+(v-mean)**2,0)/(n-1)):0;
+ return{n,a,min:a[0],p5:pct(a,.05),p25:pct(a,.25),med:pct(a,.5),mean,p75:pct(a,.75),p95:pct(a,.95),max:a[n-1],sd}}
+const bpCol=(k,v)=>k=='pulse'?'var(--primary)':cat(k=='sys'?v:null,k=='dia'?v:null)[1]; // category colour for sys / dia values
+const nice=(range,max)=>[1,2,5,10,20,50,100].find(s=>range/s<=max)||100;
+function chartSize(el){const w=Math.round(el.clientWidth)||600;return{w,h:w<480?240:w<900?300:360}}
+const emptyMsg=t=>`<p class="empty">${t}</p>`;
+
+/* Box plot: box = 25th-75th percentile, line = median, diamond = mean, whiskers = 5th-95th, dots = min / max. Zoomable like the trend chart. */
+function boxInit(D){
+ const el=$('#chart'),{w,h}=chartSize(el),m=[14,12,34,40],pw=w-m[3]-m[1],ph=h-m[0]-m[2];
+ const ms=['sys','dia','pulse'].map(k=>({k,s:dstats(D,k)})),have=ms.filter(x=>x.s);
+ if(!have.length||Math.max(...have.map(x=>x.s.n))<3){el.innerHTML=emptyMsg('Need at least 3 readings in this range to show a distribution.');return false}
+ const lo0=Math.min(...have.map(x=>x.s.min)),hi0=Math.max(...have.map(x=>x.s.max)),pad=(hi0-lo0)*.06+2;
+ G={kind:'box',w,h,m,pw,ph,fx:[0,3],fy:[lo0-pad,hi0+pad]};CD={D,ms};return true}
+function drawBox(){
+ const el=$('#chart'),v=view(),{w,h,m,pw,ph}=G,[x0,x1]=v.x,[lo,hi]=v.y,Y=a=>h-m[2]-(a-lo)/(hi-lo)*ph,X=a=>m[3]+(a-x0)/(x1-x0)*pw;
+ const slot=pw/(x1-x0),bw=Math.min(slot*.5,72*3/(x1-x0)),r=Math.round;let g='',yl='',xl='';
+ const ys=nice(hi-lo,Math.max(3,Math.floor(ph/34)));
+ for(let y=Math.ceil(lo/ys)*ys;y<=hi;y+=ys){g+=`<line class="gl" x1="${m[3]}" x2="${w-m[1]}" y1="${Y(y)}" y2="${Y(y)}" opacity=".6"/>`;yl+=`<text x="4" y="${Y(y)+4}">${y}</text>`}
+ CD.ms.forEach(({k,s:t},i)=>{const cx=X(i+.5);
+  if(cx>m[3]-20&&cx<w-m[1]+20)xl+=`<text x="${cx}" y="${h-10}" text-anchor="middle" style="font-weight:500;font-size:12px">${NAMES[k]}</text>`;
+  if(!t||t.n<3){g+=`<text x="${cx}" y="${(m[0]+h-m[2])/2}" text-anchor="middle">${t?'Too few readings':'No pulse data'}</text>`;return}
+  const c=bpCol(k,t.med),tip=`${NAMES[k]} (${t.n} readings, ${UNIT[k]})\nMax ${r(t.max)}\n95th percentile ${r(t.p95)}\n75th percentile ${r(t.p75)}\nMedian ${r(t.med)}\nMean ${r(t.mean)}\n25th percentile ${r(t.p25)}\n5th percentile ${r(t.p5)}\nMin ${r(t.min)}`;
+  const cap=bw*.28,dm=6;
+  g+=`<g class="bx" data-k="${k}"><title>${tip}</title><rect x="${cx-slot/2}" y="${m[0]}" width="${slot}" height="${ph}" fill="transparent"/>
+   <line x1="${cx}" x2="${cx}" y1="${Y(t.p95)}" y2="${Y(t.p5)}" stroke="${c}" stroke-width="2"/>
+   <line x1="${cx-cap}" x2="${cx+cap}" y1="${Y(t.p95)}" y2="${Y(t.p95)}" stroke="${c}" stroke-width="2"/><line x1="${cx-cap}" x2="${cx+cap}" y1="${Y(t.p5)}" y2="${Y(t.p5)}" stroke="${c}" stroke-width="2"/>
+   <rect class="box" x="${cx-bw/2}" y="${Y(t.p75)}" width="${bw}" height="${Math.max(2,Y(t.p25)-Y(t.p75))}" rx="5" style="fill:color-mix(in srgb,${c} 28%,transparent)" stroke="${c}" stroke-width="2"/>
+   <line x1="${cx-bw/2}" x2="${cx+bw/2}" y1="${Y(t.med)}" y2="${Y(t.med)}" stroke="${c}" stroke-width="4" stroke-linecap="round"/>
+   <circle cx="${cx}" cy="${Y(t.max)}" r="3.5" fill="var(--sc)" stroke="${c}" stroke-width="1.5"/><circle cx="${cx}" cy="${Y(t.min)}" r="3.5" fill="var(--sc)" stroke="${c}" stroke-width="1.5"/>
+   <polygon points="${cx},${Y(t.mean)-dm} ${cx+dm},${Y(t.mean)} ${cx},${Y(t.mean)+dm} ${cx-dm},${Y(t.mean)}" fill="var(--on-surface)" stroke="var(--sc)" stroke-width="1.5"/>
+   <text x="${cx+bw/2+6}" y="${Y(t.med)+4}" style="font-weight:600">${r(t.med)}</text></g>`});
+ el.innerHTML=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Box plot of systolic, diastolic and pulse"><defs><clipPath id="cpb"><rect x="${m[3]-6}" y="${m[0]-6}" width="${pw+12}" height="${ph+12}"/></clipPath></defs>${yl}${xl}<g clip-path="url(#cpb)">${g}</g></svg>`;
+ const zm=!!(Z.x||Z.y);$('#zr').hidden=!zm;el.classList.toggle('zoomed',zm)}
+
+/* Histogram of one metric: bar height = number of readings; faded bars lie outside the 5th-95th percentile */
+function drawHist(D,k){
+ const el=$('#chart'),{w,h}=chartSize(el),m=[18,12,34,40],pw=w-m[3]-m[1],ph=h-m[0]-m[2],t=dstats(D,k);
+ if(!t||t.n<3){el.innerHTML=emptyMsg(t?'Need at least 3 readings in this range to show a histogram.':'No pulse readings in this range.');return}
+ let bw=5;if((t.max-t.min)/bw>30)bw=10;
+ const b0=Math.floor(t.min/bw)*bw,b1=(Math.floor(t.max/bw)+1)*bw,nb=(b1-b0)/bw,cnt=Array(nb).fill(0);
+ t.a.forEach(v=>cnt[Math.min(nb-1,Math.floor((v-b0)/bw))]++);
+ const cm=Math.max(...cnt),ys=nice(cm,5),ym=Math.max(ys,Math.ceil(cm/ys)*ys),X=v=>m[3]+(v-b0)/(b1-b0)*pw,Y=c=>h-m[2]-c/ym*ph;let g='';
+ for(let y=0;y<=ym;y+=ys)g+=`<line class="gl" x1="${m[3]}" x2="${w-m[1]}" y1="${Y(y)}" y2="${Y(y)}" opacity=".6"/><text x="${m[3]-6}" y="${Y(y)+4}" text-anchor="end">${y}</text>`;
+ cnt.forEach((c,i)=>{if(!c)return;const lo=b0+i*bw,mid=lo+bw/2,out=mid<t.p5||mid>t.p95;
+  g+=`<rect class="bar" data-c="${c}" x="${X(lo)+1}" y="${Y(c)}" width="${Math.max(1,X(lo+bw)-X(lo)-2)}" height="${Y(0)-Y(c)}" rx="3" fill="${bpCol(k,mid)}" opacity="${out?.4:.9}"><title>${lo}–${lo+bw-1} ${UNIT[k]}: ${c} reading${c==1?'':'s'}</title></rect>`});
+ const stepL=Math.max(1,Math.ceil(38/(pw/nb)));
+ for(let i=0;i<=nb;i+=stepL)g+=`<text x="${X(b0+i*bw)}" y="${h-10}" text-anchor="middle">${b0+i*bw}</text>`;
+ const r=Math.round,mx=X(t.mean),dx=X(t.med),medLeft=t.med<=t.mean;
+ g+=`<line x1="${dx}" x2="${dx}" y1="${m[0]-4}" y2="${h-m[2]}" stroke="var(--on-surface)" stroke-width="2"/><line x1="${mx}" x2="${mx}" y1="${m[0]-4}" y2="${h-m[2]}" stroke="var(--on-surface)" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="${dx+(medLeft?-6:6)}" y="${m[0]-6}" text-anchor="${medLeft?'end':'start'}" style="font-weight:600">median ${r(t.med)}</text>
+  <text x="${mx+(medLeft?6:-6)}" y="${m[0]-6}" text-anchor="${medLeft?'start':'end'}" style="font-weight:600">mean ${r(t.mean)}</text>`;
+ el.innerHTML=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Histogram of ${NAMES[k].toLowerCase()} readings">${g}</svg>`}
+
+/* ---------- Readings by category (share of readings in each range of a chosen standard) ---------- */
+const SHORT={jnc:'JNC 7',aha:'AHA/ACC 2017',esc:'ESC/ESH 2018',custom:'Custom'};
+const schemeOf=k=>k=='custom'?{v:S.v,L:S.L}:{v:P[k].v,L:P[k].L};
+// category index for one reading under a scheme: -1 = Low, else 0..n-1. Pass null to ignore systolic or diastolic.
+function catIdx(sc,s,d){let i=0;sc.v.forEach((x,j)=>{if((s!=null&&s>=x[2])||(d!=null&&d>=x[3]))i=j});return i==0&&((s!=null&&s<sc.L[0])||(d!=null&&d<sc.L[1]))?-1:i}
+// numeric range of category j for the systolic (f=2) or diastolic (f=3) thresholds; 999 means "not defined by this number"
+function rangeStr(sc,j,f){const t=sc.v.map(x=>x[f]),L=sc.L[f-2],nx=i=>{const c=t.filter((v,q)=>q>i&&v<999&&v>t[i]);return c.length?Math.min(...c):null};
+ if(j==-1)return`<${L}`;
+ if(t[j]>=999){const n=t.filter((v,q)=>q>j&&v<999);return n.length?`<${Math.min(...n)}`:'n/a'}
+ const n=nx(j);if(j==0)return n!=null?`${L}–${n-1}`:`≥${L}`;
+ return n!=null?`${t[j]}–${n-1}`:`≥${t[j]}`}
+const rangeData=()=>{const cut=rg?Date.now()-rg*864e5:0;return R.filter(x=>+new Date(x.ts)>=cut)};
+function renderCats(D){
+ const el=$('#cats');if(!D.length){el.hidden=true;return}el.hidden=false;
+ let rk=S.rs;if(!SHORT[rk]||(rk=='custom'&&S.p!='custom'))rk=S.p!='custom'&&SHORT[S.p]?S.p:(S.p=='custom'?'custom':'jnc');
+ const mt=['sys','dia','both'].includes(S.rm)?S.rm:'both',sc=schemeOf(rk),nc=sc.v.length,n=D.length,cnt=Array(nc+1).fill(0);
+ D.forEach(x=>{cnt[catIdx(sc,mt=='dia'?null:x.sys,mt=='sys'?null:x.dia)+1]++});
+ const rows=[];let na=false;
+ for(let idx=0;idx<=nc;idx++){const j=idx-1,name=j<0?'Low':sc.v[j][0],col=j<0?LOW:sc.v[j][1],c=cnt[idx],p=c/n*100;
+  const rs=mt=='sys'?rangeStr(sc,j,2):mt=='dia'?rangeStr(sc,j,3):`${rangeStr(sc,j,2)} / ${rangeStr(sc,j,3)}`;if(rs=='n/a')na=true;
+  rows.push({name,col,c,p,rs})}
+ // round to 0.1% so the shown values add up to exactly 100.0 (largest-remainder method)
+ const tn=rows.map(r=>r.p*10),fl=tn.map(Math.floor);let rem=1000-fl.reduce((a,b)=>a+b,0);
+ tn.map((v,i)=>[v-fl[i],i]).sort((a,b)=>b[0]-a[0]).slice(0,rem).forEach(([,i])=>fl[i]++);
+ rows.forEach((r,i)=>r.pd=(fl[i]/10).toFixed(1));
+ const opt=(v,l,cur)=>`<option value="${v}" ${cur==v?'selected':''}>${l}</option>`;
+ el.innerHTML=`<div class="sc-h"><h2>Readings by category</h2><span class="mut">${n} reading${n==1?'':'s'}</span></div>
+<div class="cc"><div class="tf sel"><select id="rs">${['jnc','aha','esc',...(S.p=='custom'?['custom']:[])].map(k=>opt(k,SHORT[k],rk)).join('')}</select><label for="rs">Standard</label></div>
+<div class="tf sel"><select id="rm">${opt('both','Both (higher)',mt)}${opt('sys','Systolic',mt)}${opt('dia','Diastolic',mt)}</select><label for="rm">Reading</label></div></div>
+<div class="stack" role="img" aria-label="Share of readings by category">${rows.map(r=>r.c?`<i style="width:${r.p}%;background:${r.col}" title="${esc(r.name)}: ${r.pd}%"></i>`:'').join('')}</div>
+<div role="list">${rows.map(r=>`<div class="rr" role="listitem" style="--c:${r.col}"><div class="rl"><span class="dot"></span><b>${esc(r.name)}</b><span class="mut">${r.rs}</span></div><div class="rp"><b>${r.pd}%</b><span class="mut">${r.c}</span></div><div class="bar"><i style="width:${r.p}%;background:${r.col}"></i></div></div>`).join('')}</div>
+<p class="note">${mt=='both'?'Ranges are systolic / diastolic, in mmHg. Each reading counts in the highest category reached by either number.':mt=='sys'?'Based on systolic only (mmHg).':'Based on diastolic only (mmHg).'}${na?' n/a: that category is defined by systolic only.':''}</p>`}
+$('#hist').addEventListener('change',e=>{const t=e.target;if(t.id!='rs'&&t.id!='rm')return;if(t.id=='rs')S.rs=t.value;else S.rm=t.value;persist();renderCats(rangeData())});
+
 /* ---------- History ---------- */
 function hist(){
+ const mode=S.cm||'trend',hk=S.hm||'sys';
  $('#rg').innerHTML=[[7,'7 days'],[30,'30 days'],[90,'90 days'],[0,'All']].map(([d,l])=>`<button class="${rg==d?'on':''}" data-d="${d}" aria-pressed="${rg==d}">${rg==d?ico('chk'):''}${l}</button>`).join('');
- const cut=rg?Date.now()-rg*864e5:0,D=R.filter(x=>+new Date(x.ts)>=cut);
- const agg=k=>{const a=D.map(x=>x[k]).filter(v=>v!=null);return a.length?{avg:Math.round(a.reduce((s,v)=>s+v,0)/a.length),min:Math.min(...a),max:Math.max(...a)}:null};
- const rows=[['Systolic',agg('sys'),v=>chip(v,v,null)],['Diastolic',agg('dia'),v=>chip(v,null,v)],['Pulse',agg('pulse'),v=>`<span class="pv">${v}</span>`]];
- $('#stats').innerHTML=D.length?`<div class="sc-h"><h2>Summary</h2><span class="mut">${D.length} reading${D.length==1?'':'s'}</span></div><table class="st"><thead><tr><th></th><th>Average</th><th>Min</th><th>Max</th></tr></thead><tbody>${rows.map(([l,a,f])=>`<tr><th scope="row">${l}</th>${['avg','min','max'].map(k=>`<td>${a?f(a[k]):'–'}</td>`).join('')}</tr>`).join('')}</tbody></table>`:'';
+ const seg=(att,cur,items)=>items.map(([v,l])=>`<button class="${cur==v?'on':''}" data-${att}="${v}" aria-pressed="${cur==v}">${cur==v?ico('chk'):''}${l}</button>`).join('');
+ $('#cm').innerHTML=seg('cm',mode,[['trend','Trend'],['box','Box plot'],['hist','Histogram']]);
+ $('#hm').hidden=mode!='hist';if(mode=='hist')$('#hm').innerHTML=seg('hm',hk,[['sys','Systolic'],['dia','Diastolic'],['pulse','Pulse']]);
+ Z=ZS[mode]||ZS.trend;
+ $('#lgT').hidden=$('#hintT').hidden=mode=='hist';$('#lgS').hidden=mode!='trend';$('#hintD').hidden=mode=='trend';
+ document.querySelector('#hintT .hf').textContent=mode=='box'?'Scroll to zoom values · Shift+scroll to zoom across · Ctrl+scroll for both · drag to pan · double-click to reset.':'Scroll to zoom time · Shift+scroll to zoom values · Ctrl+scroll for both · drag to pan · double-click to reset.';
+ const D=rangeData();
+ if(mode=='trend'){
+  const agg=k=>{const t=dstats(D,k);return t&&{avg:Math.round(t.mean),min:t.min,max:t.max}};
+  const rows=[['Systolic',agg('sys'),v=>chip(v,v,null)],['Diastolic',agg('dia'),v=>chip(v,null,v)],['Pulse',agg('pulse'),v=>`<span class="pv">${v}</span>`]];
+  $('#stats').innerHTML=D.length?`<div class="sc-h"><h2>Summary</h2><span class="mut">${D.length} reading${D.length==1?'':'s'}</span></div><table class="st"><thead><tr><th></th><th>Average</th><th>Min</th><th>Max</th></tr></thead><tbody>${rows.map(([l,a,f])=>`<tr><th scope="row">${l}</th>${['avg','min','max'].map(k=>`<td>${a?f(a[k]):'–'}</td>`).join('')}</tr>`).join('')}</tbody></table>`:'';
+ }else{
+  const T=['sys','dia','pulse'].map(k=>dstats(D,k)),rows=[['Max','max'],['95th percentile','p95'],['75th percentile','p75'],['Median','med'],['Mean','mean'],['25th percentile','p25'],['5th percentile','p5'],['Min','min'],['Std. deviation','sd']];
+  $('#stats').innerHTML=D.length?`<div class="sc-h"><h2>Summary</h2><span class="mut">${D.length} reading${D.length==1?'':'s'}</span></div><table class="st d"><thead><tr><th></th><th>Systolic</th><th>Diastolic</th><th>Pulse</th></tr></thead><tbody>${rows.map(([l,f])=>`<tr class="${f=='med'||f=='mean'?'hl':''}"><th scope="row">${l}</th>${T.map(t=>`<td class="num2">${t?(f=='sd'?t[f].toFixed(1):Math.round(t[f])):'–'}</td>`).join('')}</tr>`).join('')}</tbody></table>`:'';
+ }
  $('#chartcard').hidden=!D.length;
- if(D.length){chartInit(D);draw()}else{G=CD=null}
+ document.querySelector('.hgrid').classList.toggle('dist',mode!='trend');
+ $('#chart').classList.remove('zoomed','panning');
+ renderCats(D);
+ if(D.length&&mode=='trend'){chartInit(D);draw()}
+ else if(D.length&&mode=='box'){G=CD=null;if(boxInit(D))drawBox()}
+ else{G=CD=null;if(D.length)drawHist(D,hk)}
+ const n=D.length,note=n<20?` With only ${n} reading${n==1?'':'s'}, the 5th and 95th percentiles sit close to the min and max, so treat them as rough.`:'';
+ $('#hintD').textContent=(mode=='box'?'Box = 25th–75th percentile · line = median · ◆ = mean · whiskers = 5th–95th percentile · dots = min and max. Axis: mmHg (systolic, diastolic) and bpm (pulse).':`Bar height = number of readings in each ${UNIT[hk]} range. Faded bars lie outside the 5th–95th percentile. Solid line = median, dashed line = mean.`)+note;
  $('#lst').innerHTML=D.length?'<div class="row hd" aria-hidden="true"><span>When</span><span>Systolic</span><span>Diastolic</span><span>Pulse</span><span>Note</span><span></span></div>'+D.slice().reverse().map(row).join(''):'<p class="empty">No readings in this range.</p>'}
-$('#hist').onclick=e=>{const b=e.target.closest('button[data-d]');if(b){rg=+b.dataset.d;Z={x:null,y:null};hist()}};
+$('#hist').onclick=e=>{const b=e.target.closest('button[data-d],button[data-cm],button[data-hm]');if(!b)return;
+ if(b.dataset.d!=null){rg=+b.dataset.d;for(const k in ZS)ZS[k].x=ZS[k].y=null;hist()}
+ else if(b.dataset.cm){S.cm=b.dataset.cm;save()}
+ else if(b.dataset.hm){S.hm=b.dataset.hm;save()}};
 let lw=innerWidth,rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(innerWidth!=lw){lw=innerWidth;if(!$('#hist').hidden)hist()}},150)});
 
 /* ---------- Dialog (confirm, or ask for a new password) ---------- */
