@@ -7,7 +7,7 @@ A small, self-hosted blood pressure tracker. It runs as a single Docker containe
 ## Features
 
 - **Fast entry**: scroll wheels (or type) for systolic, diastolic and pulse, with an instant colour-coded category as you pick the numbers
-- **History**: 7 / 30 / 90 days or all time, with a summary table (average, min and max for systolic, diastolic and pulse), an interactive chart you can zoom and pan, and a per-reading list
+- **History**: 7 / 30 / 90 days or all time, with a summary table, a "readings by category" table (the share of your readings in each range of a chosen standard), a per-reading list, and three chart types: a trend chart and a box plot (both zoomable), and a histogram
 - **Delete** any reading (with confirmation)
 - **Blood pressure standards**: JNC 7, AHA/ACC 2017, ESC/ESH 2018, or fully custom categories and colours
 - **Multiple users**: each person has their own private readings; the admin can add users, reset passwords and remove users
@@ -21,6 +21,14 @@ A small, self-hosted blood pressure tracker. It runs as a single Docker containe
 ![Desktop history](docs/desktop-history.png)
 
 ![Desktop history, chart zoomed in](docs/desktop-history-zoomed.png)
+
+![Readings by category, AHA/ACC 2017](docs/desktop-categories.png)
+
+![Box plot with full statistics table](docs/desktop-box-plot.png)
+
+![Box plot, zoomed in](docs/desktop-box-zoomed.png)
+
+![Histogram of systolic readings](docs/desktop-histogram.png)
 
 ![Desktop add screen, dark theme](docs/desktop-add-dark.png)
 
@@ -75,14 +83,43 @@ Because of this, the admin password cannot be changed from inside the app (the c
 - Usernames are case-insensitive. Passwords must be 8-200 characters.
 - Resetting a password, or a user changing their own, signs out that user's other devices.
 
-## Zooming the history chart
+## Chart types and statistics
 
-The chart starts fully zoomed out. Zoom in to inspect a few days or a single reading. The axis labels adapt (days when zoomed out, hours and minutes when zoomed in). A **Reset zoom** button appears while zoomed, and changing the date range resets the zoom.
+Switch between the views with the toggle at the top of the chart card. Your choice is remembered.
+
+| View | What it shows |
+| --- | --- |
+| **Trend** | Systolic and diastolic over time, with the category thresholds. Summary table: average, min and max. Supports zoom and pan (below). |
+| **Box plot** | Zoomable. One box each for systolic, diastolic and pulse. **Box** = 25th to 75th percentile, **line** = median, **diamond** = mean, **whiskers** = 5th to 95th percentile, **dots** = min and max. Hover for the exact values. |
+| **Histogram** | How many readings fell in each 5-unit range (10-unit if the spread is very wide), for systolic, diastolic or pulse. Bars are coloured by blood pressure category; faded bars lie outside the 5th to 95th percentile; solid and dashed lines mark the median and mean. |
+
+In the box plot and histogram views the summary table lists everything: max, 95th, 75th, median, mean, 25th, 5th, min and the standard deviation.
+
+- Percentiles use linear interpolation (the same as Excel's `PERCENTILE.INC` and NumPy's default). The standard deviation is the sample standard deviation. Table values are rounded to whole numbers (standard deviation to one decimal).
+- With few readings the 5th and 95th percentiles sit very close to the min and max. The app tells you when a range has fewer than 20 readings, and shows a distribution only from 3 readings up.
+- The plots cover the selected date range (7 / 30 / 90 days or all).
+- Clinical guidance for home monitoring is based on the **average** of readings over about a week (see the disclaimer below), so treat the percentile views as a way to explore the spread of your readings, not as a diagnosis.
+
+## Readings by category
+
+Below the summary there is a **Readings by category** table. It shows, for every range of a blood pressure standard, what percentage of the readings in the selected date range fell into it, with the count, a bar for each range, and an overall stacked bar.
+
+- **Standard**: JNC 7, AHA/ACC 2017 or ESC/ESH 2018 (plus "Custom" if you have edited the categories in Settings). It starts on the standard you chose in Settings.
+- **Reading**: *Both (higher)*, *Systolic* or *Diastolic*.
+  - *Both* puts each reading in the highest category reached by either number, which is how the guidelines classify a measurement. Ranges are shown as systolic / diastolic.
+  - *Systolic* and *Diastolic* classify by that one number only. Some categories are defined by one number alone (for example AHA/ACC's "Elevated" has no diastolic range), and these show `<80` or `n/a` with 0 readings.
+- A **Low** row (readings below your low thresholds, 90/60 by default) is always included, so the rows add up to 100%.
+- Percentages are shown to one decimal and always add up to exactly 100.0.
+- This is a view only. Changing the standard here does not change the colours used elsewhere in the app; that is still set in Settings. Both dropdown choices are remembered.
+
+## Zooming the trend chart and the box plot
+
+Zoom and pan are available in the **Trend** and **Box plot** views. A chart starts fully zoomed out, and each chart keeps its own zoom when you switch between them. Zoom in to inspect a few days or a single reading. The axis labels adapt (days when zoomed out, hours and minutes when zoomed in). A **Reset zoom** button appears while zoomed, and changing the date range resets the zoom.
 
 | | Desktop (mouse / trackpad) | Phone / tablet (touch) |
 | --- | --- | --- |
-| Zoom time (horizontal) | Scroll wheel | Pinch sideways |
-| Zoom values (vertical) | `Shift` + scroll | Pinch up and down |
+| Zoom the main axis (time on Trend, values on Box plot) | Scroll wheel | Pinch along that axis |
+| Zoom the other axis (values on Trend, across the three boxes on Box plot) | `Shift` + scroll | Pinch along that axis |
 | Zoom both | `Ctrl` / `⌘` + scroll, or trackpad pinch | Pinch diagonally |
 | Pan | Drag, or swipe sideways on a trackpad | Drag with one finger |
 | Reset | Double-click | Double-tap |
@@ -92,8 +129,8 @@ Notes:
 - Zooming is centred on the cursor or between your fingers.
 - **Mouse:** the wheel zooms while the cursor is over the chart. When the chart can't zoom out any further, the wheel scrolls the page instead, so you never get stuck.
 - **Touch:** an un-zoomed chart lets the page scroll normally. Once zoomed, one-finger drags move the chart instead of the page, so scroll the page by swiping outside the chart (or reset the zoom).
-- Zoom stops at about 30 minutes and 10 mmHg.
-- The summary table and the list below the chart always cover the whole selected date range, regardless of zoom.
+- Trend zoom stops at about 30 minutes and 10 mmHg. Box plot zoom stops at about 8 mmHg and a single box.
+- The summary table, the category table and the list always cover the whole selected date range, regardless of zoom. Changing the date range resets the zoom.
 
 ## Install on your phone (PWA)
 
