@@ -149,8 +149,8 @@ input[type=color]:disabled{opacity:.5;cursor:default}
 .hint{margin-top:8px;font-size:.75rem;color:var(--osv)}
 .hf{display:none}
 @media(hover:hover) and (pointer:fine){.hc{display:none}.hf{display:inline}}
-#chart{touch-action:pan-x pan-y;user-select:none;-webkit-user-select:none}
-#chart.zoomed{cursor:grab;touch-action:none}#chart.panning{cursor:grabbing}
+#chart{touch-action:pan-y;user-select:none;-webkit-user-select:none} /* pan-y: the page still scrolls vertically over the chart; pinch and sideways drags go to the chart */
+#chart.zoomed{cursor:grab}#chart.panning{cursor:grabbing}
 .legend i{width:16px;height:3px;border-radius:2px}
 #chart svg{display:block;width:100%;height:auto;color:var(--on-surface)}
 #chart text{fill:var(--osv);font-size:11px;font-family:var(--font)}
@@ -295,7 +295,7 @@ dialog p{color:var(--osv)}
    <div class="legend" id="lgT"><div id="lgS" style="display:flex;gap:16px"><span><i class="ls"></i>Systolic</span><span><i class="ld"></i>Diastolic</span></div><button class="btn text" id="zr" type="button" hidden>Reset zoom</button></div>
    <div id="chart"></div>
    <p class="hint" id="hintD" hidden></p>
-   <p class="hint" id="hintT"><span class="hc">Pinch to zoom (sideways, up/down or diagonal), drag to pan, double-tap to reset.</span><span class="hf">Scroll to zoom time · Shift+scroll to zoom values · Ctrl+scroll for both · drag to pan · double-click to reset.</span></p>
+   <p class="hint" id="hintT"><span class="hc">Pinch to zoom time · drag sideways to pan · scroll up/down as usual · double-tap to reset.</span><span class="hf">Scroll to zoom time · drag to pan · double-click to reset. Values rescale to the visible readings.</span></p>
   </div>
   <div class="card" id="cats" hidden></div>
  </div>
@@ -381,26 +381,28 @@ const row=x=>`<div class="row" role="listitem"><div class="vals">${chip(x.sys,x.
 <button class="ib" data-del="${x.id}" aria-label="Delete reading from ${fmt(x.ts)}" title="Delete">${ico('del')}</button></div>`;
 function recent(){const D=R.slice(-6).reverse();$('#rec').innerHTML=D.length?D.map(row).join(''):'<p class="empty">No readings yet.</p>'}
 
-/* ---------- Chart (zoom + pan) ---------- */
-// Z holds the zoomed view in data units (time in ms, mmHg); null = fully zoomed out on that axis.
-const ZS={trend:{x:null,y:null},box:{x:null,y:null}}; // each zoomable chart keeps its own zoom
+/* ---------- Trend chart (zoom + pan on the time axis; the value axis auto-fits what is visible) ---------- */
+// Z.x holds the zoomed time window in ms; null = fully zoomed out.
+const ZS={trend:{x:null}};
 let G=null,CD=null,Z=ZS.trend,raf=0;
 const same=(a,b)=>a[0]==b[0]&&a[1]==b[1];
 const clampR=(a,b,f)=>{const n=b-a;if(n>=f[1]-f[0])return[f[0],f[1]];if(a<f[0])return[f[0],f[0]+n];if(b>f[1])return[f[1]-n,f[1]];return[a,b]};
-const minSpan=k=>G.kind=='box'?(k=='x'?.8:Math.min(G.fy[1]-G.fy[0],8)):k=='x'?Math.min(G.fx[1]-G.fx[0],Math.max((G.fx[1]-G.fx[0])/200,18e5)):Math.min(G.fy[1]-G.fy[0],10);
+const minSpan=()=>Math.min(G.fx[1]-G.fx[0],Math.max((G.fx[1]-G.fx[0])/200,18e5));
 function chartInit(D){
  const w=Math.round($('#chart').clientWidth)||600,h=w<480?220:w<900?280:340,m=[12,12,28,40],t=D.map(x=>+new Date(x.ts));
  let t0=Math.min(...t),t1=Math.max(...t);if(t1==t0){t0-=432e5;t1+=432e5}
  G={w,h,m,pw:w-m[3]-m[1],ph:h-m[0]-m[2],fx:[t0,t1],fy:[Math.min(...D.map(x=>x.dia))-10,Math.max(...D.map(x=>x.sys))+10]};CD={D,t}}
-function view(){const x=clampR(...(Z.x||G.fx),G.fx),y=clampR(...(Z.y||G.fy),G.fy);Z.x=same(x,G.fx)?null:x;Z.y=same(y,G.fy)?null:y;return{x,y}}
-const setZoom=v=>{Z.x=same(v.x,G.fx)?null:v.x;Z.y=same(v.y,G.fy)?null:v.y};
-const dataAt=(v,px,py)=>({ax:v.x[0]+(px-G.m[3])/G.pw*(v.x[1]-v.x[0]),ay:v.y[0]+(1-(py-G.m[0])/G.ph)*(v.y[1]-v.y[0])});
-// New view in which data point (ax,ay) sits under pixel (px,py), scaled by sx/sy (>1 = zoom in). lx/ly lock an axis.
-function applyView(v0,{ax,ay,px,py,sx=1,sy=1,lx=false,ly=false}){
- let[x0,x1]=v0.x,[y0,y1]=v0.y;
- if(!lx){const n=Math.max(minSpan('x'),Math.min(G.fx[1]-G.fx[0],(x1-x0)/sx));x0=ax-(px-G.m[3])/G.pw*n;x1=x0+n;[x0,x1]=clampR(x0,x1,G.fx)}
- if(!ly){const n=Math.max(minSpan('y'),Math.min(G.fy[1]-G.fy[0],(y1-y0)/sy));y0=ay-(1-(py-G.m[0])/G.ph)*n;y1=y0+n;[y0,y1]=clampR(y0,y1,G.fy)}
- return{x:[x0,x1],y:[y0,y1]}}
+function view(){const x=clampR(...(Z.x||G.fx),G.fx);Z.x=same(x,G.fx)?null:x;return{x}}
+const setX=x=>{Z.x=same(x,G.fx)?null:x};
+const dataX=(v,px)=>v.x[0]+(px-G.m[3])/G.pw*(v.x[1]-v.x[0]);
+// New time window in which data time ax sits under pixel px, scaled by s (>1 = zoom in)
+function applyX(v0,{ax,px,s=1}){
+ const n=Math.max(minSpan(),Math.min(G.fx[1]-G.fx[0],(v0.x[1]-v0.x[0])/s)),x0=ax-(px-G.m[3])/G.pw*n;
+ return clampR(x0,x0+n,G.fx)}
+// When zoomed, the value axis fits the readings inside the window, so there is nothing to zoom vertically
+function yRange(x0,x1){if(!Z.x)return G.fy;let lo=1e9,hi=-1e9;
+ CD.D.forEach((x,i)=>{if(CD.t[i]>=x0&&CD.t[i]<=x1){lo=Math.min(lo,x.dia);hi=Math.max(hi,x.sys)}});
+ return hi<lo?G.fy:[lo-10,hi+10]}
 // "Nice" time ticks: minutes, hours or days aligned to local time, chosen to fit the width
 function xTicks(a,b,pw){const M=6e4,Hh=36e5,Dd=864e5,steps=[5*M,15*M,30*M,Hh,2*Hh,3*Hh,6*Hh,12*Hh,Dd,2*Dd,7*Dd,14*Dd,30*Dd,91*Dd,182*Dd,365*Dd];
  const lw=s=>s<Hh?104:s<Dd?92:s<91*Dd?60:72,ok=s=>(b-a)/s<=Math.max(2,Math.floor(pw/lw(s))),step=steps.find(ok)||steps[steps.length-1];
@@ -413,7 +415,7 @@ function xTicks(a,b,pw){const M=6e4,Hh=36e5,Dd=864e5,steps=[5*M,15*M,30*M,Hh,2*H
  return{ticks:out,step}}
 function draw(){
  const el=$('#chart');if(!G||!CD){el.innerHTML='';return}
- const v=view(),{w,h,m,pw,ph}=G,[x0,x1]=v.x,[y0,y1]=v.y,{D,t}=CD,X=a=>m[3]+(a-x0)/(x1-x0)*pw,Y=a=>h-m[2]-(a-y0)/(y1-y0)*ph;
+ const v=view(),{w,h,m,pw,ph}=G,[x0,x1]=v.x,[y0,y1]=yRange(x0,x1),{D,t}=CD,X=a=>m[3]+(a-x0)/(x1-x0)*pw,Y=a=>h-m[2]-(a-y0)/(y1-y0)*ph;
  let g='',yl='',xl='';
  const ys=[1,2,5,10,20,50,100].find(s=>(y1-y0)/s<=Math.max(3,Math.floor(ph/34)))||100;
  for(let y=Math.ceil(y0/ys)*ys;y<=y1;y+=ys){g+=`<line class="gl" x1="${m[3]}" x2="${w-m[1]}" y1="${Y(y)}" y2="${Y(y)}" opacity=".6"/>`;yl+=`<text x="4" y="${Y(y)+4}">${y}</text>`}
@@ -424,49 +426,44 @@ function draw(){
  const dots=k=>D.map((x,i)=>{const px=X(t[i]),py=Y(x[k]);if(px<m[3]-8||px>w-m[1]+8||py<m[0]-8||py>h-m[2]+8)return'';
   return`<circle cx="${px}" cy="${py}" r="4.5" fill="${cat(x.sys,x.dia)[1]}" stroke="var(--sc)" stroke-width="1.5"><title>${fmt(x.ts)} — ${x.sys}/${x.dia}${x.pulse!=null?', pulse '+x.pulse:''}</title></circle>`}).join('');
  el.innerHTML=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Blood pressure chart"><defs><clipPath id="cp"><rect x="${m[3]-6}" y="${m[0]-6}" width="${pw+12}" height="${ph+12}"/></clipPath></defs>${yl}${xl}<g clip-path="url(#cp)">${g}${ln('sys','ls')}${ln('dia','ld')}${dots('sys')}${dots('dia')}</g></svg>`;
- const zm=!!(Z.x||Z.y);$('#zr').hidden=!zm;el.classList.toggle('zoomed',zm)}
-const paint=()=>G&&G.kind=='box'?drawBox():draw();
-const redraw=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;paint()})};
-const resetZoom=()=>{Z.x=Z.y=null;paint()};
+ const zm=!!Z.x;$('#zr').hidden=!zm;el.classList.toggle('zoomed',zm)}
+const redraw=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})};
+const resetZoom=()=>{Z.x=null;draw()};
 $('#zr').onclick=resetZoom;
 
-(()=>{ // input handling: mouse wheel / drag, touch pinch / drag / double-tap
+(()=>{ // input handling: mouse wheel / drag; touch: 2 fingers pinch + pan, 1 finger drags sideways (vertical drags scroll the page)
  const ch=$('#chart'),loc=(cx,cy)=>{const r=ch.getBoundingClientRect();return[cx-r.left,cy-r.top]};
  ch.addEventListener('wheel',e=>{if(!G||!CD)return;
-  const[px,py]=loc(e.clientX,e.clientY),v=view(),a=dataAt(v,px,py),both=e.ctrlKey||e.metaKey;let d=e.deltaY||e.deltaX,nv;
+  const px=loc(e.clientX,0)[0],v=view(),ax=dataX(v,px);let d=e.deltaY,nx;
   if(e.deltaMode==1)d*=16;else if(e.deltaMode==2)d*=100;
-  if(!e.shiftKey&&!both&&Math.abs(e.deltaX)>Math.abs(e.deltaY))nv=applyView(v,{...a,px:px-e.deltaX,py,ly:true}); // sideways swipe pans
-  else{const bx=G.kind=='box',f=Math.exp(-d*(both?.01:.002)),mode=both?'xy':e.shiftKey?(bx?'x':'y'):(bx?'y':'x'); // wheel = main axis (time on Trend, values on Box plot), Shift = the other axis, Ctrl/pinch = both
-   nv=applyView(v,{...a,px,py,sx:mode!='y'?f:1,sy:mode!='x'?f:1,lx:mode=='y',ly:mode=='x'})}
-  if(same(nv.x,v.x)&&same(nv.y,v.y)){if(both)e.preventDefault();return} // nothing to zoom: let the page scroll
-  e.preventDefault();setZoom(nv);redraw()},{passive:false});
- // mouse: drag to pan (only once zoomed). touch/pen: 1 pointer pans, 2 pointers pinch.
+  if(Math.abs(e.deltaX)>Math.abs(e.deltaY))nx=applyX(v,{ax,px:px-e.deltaX}); // sideways swipe pans
+  else nx=applyX(v,{ax,px,s:Math.exp(-d*(e.ctrlKey||e.metaKey?.01:.002))});
+  if(same(nx,v.x)){if(e.ctrlKey)e.preventDefault();return} // nothing to zoom: let the page scroll
+  e.preventDefault();setX(nx);redraw()},{passive:false});
  let drag=null,T=null,last=null;const P=new Map();
- const pan=(x,y)=>{const v=view();return{type:'pan',x,y,t:Date.now(),moved:false,v,...dataAt(v,x,y)}};
- // the pinch direction picks the axis: mostly horizontal = time, mostly vertical = values, diagonal = both
- const pinch=()=>{const[a,b]=[...P.values()],dx=Math.abs(a[0]-b[0]),dy=Math.abs(a[1]-b[1]),ang=Math.atan2(dy,dx)*180/Math.PI,v=view();
-  return{type:'pinch',mode:ang<30?'x':ang>60?'y':'xy',d0:Math.max(Math.hypot(dx,dy),24),v,...dataAt(v,(a[0]+b[0])/2,(a[1]+b[1])/2)}};
+ const pan=(x,y)=>{const v=view();return{type:'pan',x,y,t:Date.now(),moved:false,v,ax:dataX(v,x)}};
+ const pinch=()=>{const[a,b]=[...P.values()],v=view();return{type:'pinch',d0:Math.max(Math.hypot(a[0]-b[0],a[1]-b[1]),24),v,ax:dataX(v,(a[0]+b[0])/2)}};
  ch.addEventListener('pointerdown',e=>{if(!G||!CD)return;const p=loc(e.clientX,e.clientY);
-  if(e.pointerType=='mouse'){if(e.button!==0||!(Z.x||Z.y))return;const v=view();drag={v,...dataAt(v,p[0],p[1])};ch.setPointerCapture(e.pointerId);ch.classList.add('panning');return}
+  if(e.pointerType=='mouse'){if(e.button!==0||!Z.x)return;const v=view();drag={v,ax:dataX(v,p[0])};ch.setPointerCapture(e.pointerId);ch.classList.add('panning');return}
   P.set(e.pointerId,p);T=P.size>=2?pinch():pan(p[0],p[1])});
  ch.addEventListener('pointermove',e=>{const p=loc(e.clientX,e.clientY);
-  if(e.pointerType=='mouse'){if(drag){setZoom(applyView(drag.v,{ax:drag.ax,ay:drag.ay,px:p[0],py:p[1]}));redraw()}return}
+  if(e.pointerType=='mouse'){if(drag){setX(applyX(drag.v,{ax:drag.ax,px:p[0]}));redraw()}return}
   if(!T||!P.has(e.pointerId))return;P.set(e.pointerId,p);
   if(P.size>=2){if(T.type!='pinch')T=pinch();
    const[a,b]=[...P.values()],s=Math.hypot(a[0]-b[0],a[1]-b[1])/T.d0;
-   setZoom(applyView(T.v,{ax:T.ax,ay:T.ay,px:(a[0]+b[0])/2,py:(a[1]+b[1])/2,sx:T.mode!='y'?s:1,sy:T.mode!='x'?s:1,lx:T.mode=='y',ly:T.mode=='x'}));redraw();return}
+   setX(applyX(T.v,{ax:T.ax,px:(a[0]+b[0])/2,s}));redraw();return}
   if(T.type=='pan'){if(Math.hypot(p[0]-T.x,p[1]-T.y)>8)T.moved=true;
-   if(Z.x||Z.y){setZoom(applyView(T.v,{ax:T.ax,ay:T.ay,px:p[0],py:p[1]}));redraw()}}}); // (CSS: an un-zoomed chart lets the page scroll; a zoomed one captures the drag)
+   if(Z.x){setX(applyX(T.v,{ax:T.ax,px:p[0]}));redraw()}}});
  const up=e=>{
   if(e.pointerType=='mouse'){drag=null;ch.classList.remove('panning');return}
   P.delete(e.pointerId);
-  if(P.size==1&&T&&T.type=='pinch'){const[x,y]=[...P.values()][0];T=pan(x,y);T.moved=true;return}
+  if(P.size==1&&T&&T.type=='pinch'){const[x,y]=[...P.values()][0];T=pan(x,y);T.moved=true;return} // lifting one finger of a pinch carries on as a pan
   if(P.size==0){
    if(e.type=='pointerup'&&T&&T.type=='pan'&&!T.moved&&Date.now()-T.t<300){const n=Date.now(); // double-tap resets
-    if(last&&n-last.t<350&&Math.hypot(T.x-last.x,T.y-last.y)<30){if(Z.x||Z.y)resetZoom();last=null}else last={t:n,x:T.x,y:T.y}}
+    if(last&&n-last.t<350&&Math.hypot(T.x-last.x,T.y-last.y)<30){if(Z.x)resetZoom();last=null}else last={t:n,x:T.x,y:T.y}}
    T=null}};
  ch.addEventListener('pointerup',up);ch.addEventListener('pointercancel',up);
- ch.addEventListener('dblclick',()=>{if(G&&(Z.x||Z.y))resetZoom()});
+ ch.addEventListener('dblclick',()=>{if(G&&Z.x)resetZoom()});
 })();
 
 /* ---------- Distribution statistics ---------- */
@@ -480,51 +477,51 @@ const nice=(range,max)=>[1,2,5,10,20,50,100].find(s=>range/s<=max)||100;
 function chartSize(el){const w=Math.round(el.clientWidth)||600;return{w,h:w<480?240:w<900?300:360}}
 const emptyMsg=t=>`<p class="empty">${t}</p>`;
 
-/* Box plot: box = 25th-75th percentile, line = median, diamond = mean, whiskers = 5th-95th, dots = min / max. Zoomable like the trend chart. */
-function boxInit(D){
- const el=$('#chart'),{w,h}=chartSize(el),m=[14,12,34,40],pw=w-m[3]-m[1],ph=h-m[0]-m[2];
- const ms=['sys','dia','pulse'].map(k=>({k,s:dstats(D,k)})),have=ms.filter(x=>x.s);
- if(!have.length||Math.max(...have.map(x=>x.s.n))<3){el.innerHTML=emptyMsg('Need at least 3 readings in this range to show a distribution.');return false}
- const lo0=Math.min(...have.map(x=>x.s.min)),hi0=Math.max(...have.map(x=>x.s.max)),pad=(hi0-lo0)*.06+2;
- G={kind:'box',w,h,m,pw,ph,fx:[0,3],fy:[lo0-pad,hi0+pad]};CD={D,ms};return true}
-function drawBox(){
- const el=$('#chart'),v=view(),{w,h,m,pw,ph}=G,[x0,x1]=v.x,[lo,hi]=v.y,Y=a=>h-m[2]-(a-lo)/(hi-lo)*ph,X=a=>m[3]+(a-x0)/(x1-x0)*pw;
- const slot=pw/(x1-x0),bw=Math.min(slot*.5,72*3/(x1-x0)),r=Math.round;let g='',yl='',xl='';
- const ys=nice(hi-lo,Math.max(3,Math.floor(ph/34)));
- for(let y=Math.ceil(lo/ys)*ys;y<=hi;y+=ys){g+=`<line class="gl" x1="${m[3]}" x2="${w-m[1]}" y1="${Y(y)}" y2="${Y(y)}" opacity=".6"/>`;yl+=`<text x="4" y="${Y(y)+4}">${y}</text>`}
- CD.ms.forEach(({k,s:t},i)=>{const cx=X(i+.5);
-  if(cx>m[3]-20&&cx<w-m[1]+20)xl+=`<text x="${cx}" y="${h-10}" text-anchor="middle" style="font-weight:500;font-size:12px">${NAMES[k]}</text>`;
-  if(!t||t.n<3){g+=`<text x="${cx}" y="${(m[0]+h-m[2])/2}" text-anchor="middle">${t?'Too few readings':'No pulse data'}</text>`;return}
-  const c=bpCol(k,t.med),tip=`${NAMES[k]} (${t.n} readings, ${UNIT[k]})\nMax ${r(t.max)}\n95th percentile ${r(t.p95)}\n75th percentile ${r(t.p75)}\nMedian ${r(t.med)}\nMean ${r(t.mean)}\n25th percentile ${r(t.p25)}\n5th percentile ${r(t.p5)}\nMin ${r(t.min)}`;
-  const cap=bw*.28,dm=6;
-  g+=`<g class="bx" data-k="${k}"><title>${tip}</title><rect x="${cx-slot/2}" y="${m[0]}" width="${slot}" height="${ph}" fill="transparent"/>
-   <line x1="${cx}" x2="${cx}" y1="${Y(t.p95)}" y2="${Y(t.p5)}" stroke="${c}" stroke-width="2"/>
-   <line x1="${cx-cap}" x2="${cx+cap}" y1="${Y(t.p95)}" y2="${Y(t.p95)}" stroke="${c}" stroke-width="2"/><line x1="${cx-cap}" x2="${cx+cap}" y1="${Y(t.p5)}" y2="${Y(t.p5)}" stroke="${c}" stroke-width="2"/>
-   <rect class="box" x="${cx-bw/2}" y="${Y(t.p75)}" width="${bw}" height="${Math.max(2,Y(t.p25)-Y(t.p75))}" rx="5" style="fill:color-mix(in srgb,${c} 28%,transparent)" stroke="${c}" stroke-width="2"/>
-   <line x1="${cx-bw/2}" x2="${cx+bw/2}" y1="${Y(t.med)}" y2="${Y(t.med)}" stroke="${c}" stroke-width="4" stroke-linecap="round"/>
-   <circle cx="${cx}" cy="${Y(t.max)}" r="3.5" fill="var(--sc)" stroke="${c}" stroke-width="1.5"/><circle cx="${cx}" cy="${Y(t.min)}" r="3.5" fill="var(--sc)" stroke="${c}" stroke-width="1.5"/>
-   <polygon points="${cx},${Y(t.mean)-dm} ${cx+dm},${Y(t.mean)} ${cx},${Y(t.mean)+dm} ${cx-dm},${Y(t.mean)}" fill="var(--on-surface)" stroke="var(--sc)" stroke-width="1.5"/>
-   <text x="${cx+bw/2+6}" y="${Y(t.med)+4}" style="font-weight:600">${r(t.med)}</text></g>`});
- el.innerHTML=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Box plot of systolic, diastolic and pulse"><defs><clipPath id="cpb"><rect x="${m[3]-6}" y="${m[0]-6}" width="${pw+12}" height="${ph+12}"/></clipPath></defs>${yl}${xl}<g clip-path="url(#cpb)">${g}</g></svg>`;
- const zm=!!(Z.x||Z.y);$('#zr').hidden=!zm;el.classList.toggle('zoomed',zm)}
+/* Box plot: one small panel per measurement, each with its own value axis fitted to that measurement, so nothing needs zooming.
+   box = 25th-75th percentile, line = median, diamond = mean, whiskers = 5th-95th, dots = min / max. */
+function drawBox(D){
+ const el=$('#chart'),{w}=chartSize(el),ms=['sys','dia','pulse'].map(k=>({k,s:dstats(D,k)})),have=ms.filter(x=>x.s);
+ if(!have.length||Math.max(...have.map(x=>x.s.n))<3){el.innerHTML=emptyMsg('Need at least 3 readings in this range to show a distribution.');return}
+ const mx=14,pw=w-2*mx,rh=w<480?96:104,h=rh*3+4,r=Math.round;let g='';
+ ms.forEach(({k,s:t},i)=>{const y0=i*rh+4,cy=y0+54,bh=w<480?28:32,ax=y0+rh-10;
+  g+=`<text x="${mx}" y="${y0+13}" style="font-weight:600;font-size:12px;fill:var(--on-surface)">${NAMES[k]} <tspan style="font-weight:400;fill:var(--osv)">${UNIT[k]}</tspan></text>`;
+  if(!t||t.n<3){g+=`<text x="${mx}" y="${cy+4}">${t?'Too few readings':'No pulse data'}</text>`;return}
+  g+=`<text x="${w-mx}" y="${y0+13}" text-anchor="end">${t.n} readings</text>`;
+  const pad=(t.max-t.min)*.06+2,lo=t.min-pad,hi=t.max+pad,X=a=>mx+(a-lo)/(hi-lo)*pw,ys=nice(hi-lo,Math.max(3,Math.floor(pw/56)));
+  for(let v=Math.ceil(lo/ys)*ys;v<=hi;v+=ys)g+=`<line class="gl" x1="${X(v)}" x2="${X(v)}" y1="${y0+24}" y2="${ax-12}" opacity=".6"/><text x="${X(v)}" y="${ax}" text-anchor="middle">${v}</text>`;
+  const c=bpCol(k,t.med),cap=bh*.3,dm=6,tip=`${NAMES[k]} (${t.n} readings, ${UNIT[k]})\nMax ${r(t.max)}\n95th percentile ${r(t.p95)}\n75th percentile ${r(t.p75)}\nMedian ${r(t.med)}\nMean ${r(t.mean)}\n25th percentile ${r(t.p25)}\n5th percentile ${r(t.p5)}\nMin ${r(t.min)}`;
+  g+=`<g class="bx" data-k="${k}"><title>${tip}</title><rect x="${mx}" y="${y0+20}" width="${pw}" height="${rh-30}" fill="transparent"/>
+   <line y1="${cy}" y2="${cy}" x1="${X(t.p5)}" x2="${X(t.p95)}" stroke="${c}" stroke-width="2"/>
+   <line x1="${X(t.p5)}" x2="${X(t.p5)}" y1="${cy-cap}" y2="${cy+cap}" stroke="${c}" stroke-width="2"/><line x1="${X(t.p95)}" x2="${X(t.p95)}" y1="${cy-cap}" y2="${cy+cap}" stroke="${c}" stroke-width="2"/>
+   <rect x="${X(t.p25)}" y="${cy-bh/2}" width="${Math.max(2,X(t.p75)-X(t.p25))}" height="${bh}" rx="5" style="fill:color-mix(in srgb,${c} 28%,transparent)" stroke="${c}" stroke-width="2"/>
+   <line x1="${X(t.med)}" x2="${X(t.med)}" y1="${cy-bh/2}" y2="${cy+bh/2}" stroke="${c}" stroke-width="4" stroke-linecap="round"/>
+   <circle cx="${X(t.max)}" cy="${cy}" r="3.5" fill="var(--sc)" stroke="${c}" stroke-width="1.5"/><circle cx="${X(t.min)}" cy="${cy}" r="3.5" fill="var(--sc)" stroke="${c}" stroke-width="1.5"/>
+   <polygon points="${X(t.mean)},${cy-dm} ${X(t.mean)+dm},${cy} ${X(t.mean)},${cy+dm} ${X(t.mean)-dm},${cy}" fill="var(--on-surface)" stroke="var(--sc)" stroke-width="1.5"/>
+   <text x="${Math.min(w-mx-12,Math.max(mx+12,X(t.med)))}" y="${cy-bh/2-5}" text-anchor="middle" style="font-weight:600">${r(t.med)}</text></g>`});
+ el.innerHTML=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Box plots of systolic, diastolic and pulse">${g}</svg>`}
 
 /* Histogram of one metric: bar height = number of readings; faded bars lie outside the 5th-95th percentile */
 function drawHist(D,k){
- const el=$('#chart'),{w,h}=chartSize(el),m=[18,12,34,40],pw=w-m[3]-m[1],ph=h-m[0]-m[2],t=dstats(D,k);
+ const el=$('#chart'),{w,h}=chartSize(el),m=[30,12,34,40],pw=w-m[3]-m[1],ph=h-m[0]-m[2],t=dstats(D,k);
  if(!t||t.n<3){el.innerHTML=emptyMsg(t?'Need at least 3 readings in this range to show a histogram.':'No pulse readings in this range.');return}
- let bw=5;if((t.max-t.min)/bw>30)bw=10;
+ // adaptive bins: the bin width (1, 2, 5, 10 or 20) that gets closest to ~3·∛n bars, but never bars narrower than ~11px
+ const target=Math.max(5,Math.min(30,Math.round(3*Math.cbrt(t.n)))),maxB=Math.max(4,Math.floor(pw/11));
+ const opts=[1,2,5,10,20].map(x=>({x,n:Math.floor(t.max/x)-Math.floor(t.min/x)+1})).filter(o=>o.n<=maxB);
+ const bw=opts.length?opts.reduce((a,o)=>Math.abs(o.n-target)<Math.abs(a.n-target)?o:a).x:20;
  const b0=Math.floor(t.min/bw)*bw,b1=(Math.floor(t.max/bw)+1)*bw,nb=(b1-b0)/bw,cnt=Array(nb).fill(0);
  t.a.forEach(v=>cnt[Math.min(nb-1,Math.floor((v-b0)/bw))]++);
- const cm=Math.max(...cnt),ys=nice(cm,5),ym=Math.max(ys,Math.ceil(cm/ys)*ys),X=v=>m[3]+(v-b0)/(b1-b0)*pw,Y=c=>h-m[2]-c/ym*ph;let g='';
+ const cm=Math.max(...cnt),ys=nice(cm,5),ym=Math.max(ys,Math.ceil(cm/ys)*ys),X=v=>m[3]+(v-b0)/(b1-b0)*pw,Y=c=>h-m[2]-c/ym*ph,barW=pw/nb;let g='';
  for(let y=0;y<=ym;y+=ys)g+=`<line class="gl" x1="${m[3]}" x2="${w-m[1]}" y1="${Y(y)}" y2="${Y(y)}" opacity=".6"/><text x="${m[3]-6}" y="${Y(y)+4}" text-anchor="end">${y}</text>`;
- cnt.forEach((c,i)=>{if(!c)return;const lo=b0+i*bw,mid=lo+bw/2,out=mid<t.p5||mid>t.p95;
-  g+=`<rect class="bar" data-c="${c}" x="${X(lo)+1}" y="${Y(c)}" width="${Math.max(1,X(lo+bw)-X(lo)-2)}" height="${Y(0)-Y(c)}" rx="3" fill="${bpCol(k,mid)}" opacity="${out?.4:.9}"><title>${lo}–${lo+bw-1} ${UNIT[k]}: ${c} reading${c==1?'':'s'}</title></rect>`});
- const stepL=Math.max(1,Math.ceil(38/(pw/nb)));
+ const gap=barW>8?1:.5;
+ cnt.forEach((c,i)=>{if(!c)return;const lo=b0+i*bw,mid=lo+bw/2,out=mid<t.p5||mid>t.p95,rng=bw==1?`${lo}`:`${lo}–${lo+bw-1}`;
+  g+=`<rect class="hb" x="${X(lo)+gap}" y="${Y(c)}" width="${Math.max(1,barW-2*gap)}" height="${Y(0)-Y(c)}" rx="${Math.min(3,barW/4)}" fill="${bpCol(k,mid)}" opacity="${out?.4:.9}"><title>${rng} ${UNIT[k]}: ${c} reading${c==1?'':'s'}</title></rect>`;
+  if(barW>=15)g+=`<text x="${X(lo)+barW/2}" y="${Y(c)-4}" text-anchor="middle" style="font-size:10px">${c}</text>`}); // counts printed on the bars (hover tooltips don't exist on a phone)
+ const stepL=Math.max(1,Math.ceil(38/barW));
  for(let i=0;i<=nb;i+=stepL)g+=`<text x="${X(b0+i*bw)}" y="${h-10}" text-anchor="middle">${b0+i*bw}</text>`;
  const r=Math.round,mx=X(t.mean),dx=X(t.med),medLeft=t.med<=t.mean;
- g+=`<line x1="${dx}" x2="${dx}" y1="${m[0]-4}" y2="${h-m[2]}" stroke="var(--on-surface)" stroke-width="2"/><line x1="${mx}" x2="${mx}" y1="${m[0]-4}" y2="${h-m[2]}" stroke="var(--on-surface)" stroke-width="2" stroke-dasharray="5 4"/>
-  <text x="${dx+(medLeft?-6:6)}" y="${m[0]-6}" text-anchor="${medLeft?'end':'start'}" style="font-weight:600">median ${r(t.med)}</text>
-  <text x="${mx+(medLeft?6:-6)}" y="${m[0]-6}" text-anchor="${medLeft?'start':'end'}" style="font-weight:600">mean ${r(t.mean)}</text>`;
+ g+=`<line x1="${dx}" x2="${dx}" y1="${m[0]-14}" y2="${h-m[2]}" stroke="var(--on-surface)" stroke-width="2"/><line x1="${mx}" x2="${mx}" y1="${m[0]-14}" y2="${h-m[2]}" stroke="var(--on-surface)" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="${dx+(medLeft?-6:6)}" y="${m[0]-18}" text-anchor="${medLeft?'end':'start'}" style="font-weight:600">median ${r(t.med)}</text>
+  <text x="${mx+(medLeft?6:-6)}" y="${m[0]-18}" text-anchor="${medLeft?'start':'end'}" style="font-weight:600">mean ${r(t.mean)}</text>`;
  el.innerHTML=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Histogram of ${NAMES[k].toLowerCase()} readings">${g}</svg>`}
 
 /* ---------- Readings by category (share of readings in each range of a chosen standard) ---------- */
@@ -569,8 +566,7 @@ function hist(){
  $('#cm').innerHTML=seg('cm',mode,[['trend','Trend'],['box','Box plot'],['hist','Histogram']]);
  $('#hm').hidden=mode!='hist';if(mode=='hist')$('#hm').innerHTML=seg('hm',hk,[['sys','Systolic'],['dia','Diastolic'],['pulse','Pulse']]);
  Z=ZS[mode]||ZS.trend;
- $('#lgT').hidden=$('#hintT').hidden=mode=='hist';$('#lgS').hidden=mode!='trend';$('#hintD').hidden=mode=='trend';
- document.querySelector('#hintT .hf').textContent=mode=='box'?'Scroll to zoom values · Shift+scroll to zoom across · Ctrl+scroll for both · drag to pan · double-click to reset.':'Scroll to zoom time · Shift+scroll to zoom values · Ctrl+scroll for both · drag to pan · double-click to reset.';
+ $('#lgT').hidden=$('#hintT').hidden=mode!='trend';$('#lgS').hidden=mode!='trend';$('#hintD').hidden=mode=='trend';
  const D=rangeData();
  if(mode=='trend'){
   const agg=k=>{const t=dstats(D,k);return t&&{avg:Math.round(t.mean),min:t.min,max:t.max}};
@@ -585,13 +581,13 @@ function hist(){
  $('#chart').classList.remove('zoomed','panning');
  renderCats(D);
  if(D.length&&mode=='trend'){chartInit(D);draw()}
- else if(D.length&&mode=='box'){G=CD=null;if(boxInit(D))drawBox()}
+ else if(D.length&&mode=='box'){G=CD=null;drawBox(D)}
  else{G=CD=null;if(D.length)drawHist(D,hk)}
  const n=D.length,note=n<20?` With only ${n} reading${n==1?'':'s'}, the 5th and 95th percentiles sit close to the min and max, so treat them as rough.`:'';
- $('#hintD').textContent=(mode=='box'?'Box = 25th–75th percentile · line = median · ◆ = mean · whiskers = 5th–95th percentile · dots = min and max. Axis: mmHg (systolic, diastolic) and bpm (pulse).':`Bar height = number of readings in each ${UNIT[hk]} range. Faded bars lie outside the 5th–95th percentile. Solid line = median, dashed line = mean.`)+note;
+ $('#hintD').textContent=(mode=='box'?'Box = 25th–75th percentile · line = median · ◆ = mean · whiskers = 5th–95th percentile · dots = min and max. Each measurement has its own scale.':`Bar height = number of readings in each ${UNIT[hk]} range. Faded bars lie outside the 5th–95th percentile. Solid line = median, dashed line = mean.`)+note;
  $('#lst').innerHTML=D.length?'<div class="row hd" aria-hidden="true"><span>When</span><span>Systolic</span><span>Diastolic</span><span>Pulse</span><span>Note</span><span></span></div>'+D.slice().reverse().map(row).join(''):'<p class="empty">No readings in this range.</p>'}
 $('#hist').onclick=e=>{const b=e.target.closest('button[data-d],button[data-cm],button[data-hm]');if(!b)return;
- if(b.dataset.d!=null){rg=+b.dataset.d;for(const k in ZS)ZS[k].x=ZS[k].y=null;hist()}
+ if(b.dataset.d!=null){rg=+b.dataset.d;for(const k in ZS)ZS[k].x=null;hist()}
  else if(b.dataset.cm){S.cm=b.dataset.cm;save()}
  else if(b.dataset.hm){S.hm=b.dataset.hm;save()}};
 let lw=innerWidth,rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(innerWidth!=lw){lw=innerWidth;if(!$('#hist').hidden)hist()}},150)});
