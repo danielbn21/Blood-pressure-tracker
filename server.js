@@ -2,7 +2,8 @@ const {DatabaseSync}=require('node:sqlite'),http=require('http'),fs=require('fs'
 const db=new DatabaseSync(process.env.DB||'./bp.db');
 db.exec(`CREATE TABLE IF NOT EXISTS readings(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL DEFAULT 1,ts TEXT NOT NULL,sys INTEGER NOT NULL,dia INTEGER NOT NULL,pulse INTEGER,note TEXT NOT NULL DEFAULT '');CREATE INDEX IF NOT EXISTS ix ON readings(user_id,ts);
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,username TEXT NOT NULL UNIQUE COLLATE NOCASE,salt TEXT NOT NULL,hash TEXT NOT NULL,is_admin INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER NOT NULL,exp INTEGER NOT NULL);CREATE INDEX IF NOT EXISTS ixs ON sessions(user_id)`);
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER NOT NULL,exp INTEGER NOT NULL);CREATE INDEX IF NOT EXISTS ixs ON sessions(user_id);
+CREATE TABLE IF NOT EXISTS filters(user_id INTEGER PRIMARY KEY,data TEXT NOT NULL)`);
 const pub=path.join(__dirname,'public'),T={'.html':'text/html','.svg':'image/svg+xml','.js':'text/javascript','.webmanifest':'application/manifest+json'};
 const q=(s,...a)=>db.prepare(s).all(...a);
 const NAME_RE=/^[A-Za-z0-9._-]{3,32}$/,SESS=90*864e5,WIN=10*60e3,DUMMY='00'.repeat(16);
@@ -84,6 +85,15 @@ const server=http.createServer(async(req,res)=>{
         return res.end('timestamp,systolic,diastolic,pulse,note\n'+rows.map(r=>[r.ts,r.sys,r.dia,r.pulse,esc(r.note)].join(',')).join('\n'));
       }
 
+      // per-user session filters, stored as one JSON list
+      if(p=='/api/filters'&&M=='GET'){const r=db.prepare('SELECT data FROM filters WHERE user_id=?').get(uid);return send(200,{filters:r?JSON.parse(r.data):null})}
+      if(p=='/api/filters'&&M=='PUT'){
+        const{filters:F}=await body(),int=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
+        const ok=Array.isArray(F)&&F.length<=40&&F.every(f=>f&&/^[a-z0-9]{1,16}$/.test(f.id)&&f.id!='0'&&typeof f.name=='string'&&f.name.trim()&&f.name.length<=60&&int(f.win,1,1440)&&int(f.skip,0,20)&&int(f.n,1,50)&&int(f.min,1,50)&&['all','low','high'].includes(f.keep)&&['s','d','t'].includes(f.by)&&['each','mean','median'].includes(f.comb));
+        if(!ok)return send(400,{error:'Invalid filter'});
+        db.prepare('INSERT OR REPLACE INTO filters(user_id,data) VALUES(?,?)').run(uid,JSON.stringify(F));return send(200,{ok:1});
+      }
+
       // change own password (the admin's is set via ADMIN_PASSWORD)
       if(p=='/api/password'&&M=='POST'){
         if(me.admin)return send(400,{error:'The admin password is set by ADMIN_PASSWORD in your .env file'});
@@ -125,7 +135,7 @@ const server=http.createServer(async(req,res)=>{
         }
         if(!um[2]&&M=='DELETE'){
           db.exec('BEGIN');
-          try{for(const t of['readings','sessions'])db.prepare(`DELETE FROM ${t} WHERE user_id=?`).run(id);db.prepare('DELETE FROM users WHERE id=?').run(id);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}
+          try{for(const t of['readings','sessions','filters'])db.prepare(`DELETE FROM ${t} WHERE user_id=?`).run(id);db.prepare('DELETE FROM users WHERE id=?').run(id);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}
           return send(200,{ok:1});
         }
       }

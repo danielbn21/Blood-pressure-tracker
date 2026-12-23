@@ -538,19 +538,33 @@ function rangeStr(sc,j,f){const t=sc.v.map(x=>x[f]),L=sc.L[f-2],nx=i=>{const c=t
  const n=nx(j);if(j==0)return n!=null?`${L}–${n-1}`:`≥${L}`;
  return n!=null?`${t[j]}–${n-1}`:`≥${t[j]}`}
 const rangeAll=()=>{const cut=rg?Date.now()-rg*864e5:0;return R.filter(x=>+new Date(x.ts)>=cut)};
-/* Session filter: a session starts at a reading and takes every reading in the next 30 minutes (not fixed clock slots).
-   From each session keep the n lowest readings, ranked by systolic, diastolic or their total (ties: the other number, then the later one). */
+/* Session filters. A session starts at a reading and takes every reading in the next `win` minutes (not fixed clock slots).
+   Per session: require `min` readings, skip the first `skip`, keep all / lowest n / highest n, then keep each or combine by mean / median. */
+const DEFS=[1,2].flatMap(n=>[['s','systolic'],['d','diastolic'],['t','total']].map(([by,l])=>({id:n+by,name:`${n==1?'Lowest':'2 lowest'} per session, by ${l}`,win:30,skip:0,keep:'low',n,by,comb:'each',min:1})));
+let F=clone(DEFS),FOK=false; // FOK: the saved list was read, so saving can't overwrite it blindly
+async function loadF(){try{const r=await api('/api/filters');if(!r.ok)throw 0;const j=await r.json();F=j.filters||clone(DEFS);FOK=true}catch(err){F=clone(DEFS);FOK=false;fail(err,'Could not load your filters')}}
+async function saveF(list){if(!FOK){toast('Filters were not loaded. Reload the page first');return false}
+ try{const r=await api('/api/filters',{method:'PUT',body:JSON.stringify({filters:list})});if(!r.ok)throw 0}catch(err){fail(err,'Could not save the filter');return false}
+ F=list;return true}
+const curF=()=>{let id=String(S.f||0);if(/^[12]$/.test(id))id+='t';return F.find(f=>f.id==id)};
 const RANK={s:x=>[x.sys,x.dia],d:x=>[x.dia,x.sys],t:x=>[x.sys+x.dia,x.sys]};
-// saved value is "0" (all) or count + ranking, e.g. "2d"; a bare "1" or "2" from the first version means by total
-const filt=()=>{const f=String(S.f||0);return/^[12]$/.test(f)?f+'t':/^[12][sdt]$/.test(f)?f:'0'};
-const SESSION=30*6e4;
-function lowestIds(all,n,by){const k=RANK[by];
- const a=all.map(x=>({x,t:+new Date(x.ts)})).sort((p,q)=>p.t-q.t),ids=new Set();
- for(let i=0,j;i<a.length;i=j){for(j=i+1;j<a.length&&a[j].t-a[i].t<=SESSION;j++);
-  a.slice(i,j).sort((p,q)=>k(p.x)[0]-k(q.x)[0]||k(p.x)[1]-k(q.x)[1]||q.t-p.t).slice(0,n).forEach(r=>ids.add(r.x.id))}
- return ids}
+function mid(v,comb){v=v.filter(x=>x!=null).sort((a,b)=>a-b);const n=v.length;if(!n)return null;
+ return Math.round(comb=='mean'?v.reduce((a,b)=>a+b,0)/n:(v[(n-1)>>1]+v[n>>1])/2)}
+function applyF(all,f){const a=all.map(x=>({x,t:+new Date(x.ts)})).sort((p,q)=>p.t-q.t),data=[],parts=new Map(),k=RANK[f.by],dir=f.keep=='high'?-1:1;
+ for(let i=0,j;i<a.length;i=j){for(j=i+1;j<a.length&&a[j].t-a[i].t<=f.win*6e4;j++);
+  if(j-i<f.min)continue;
+  let g=a.slice(i+f.skip,j);
+  if(f.keep!='all')g=g.sort((p,q)=>dir*(k(p.x)[0]-k(q.x)[0]||k(p.x)[1]-k(q.x)[1])||q.t-p.t).slice(0,f.n).sort((p,q)=>p.t-q.t);
+  if(!g.length)continue;
+  const add=(x,src)=>{data.push(x);parts.set(x,src)};
+  if(f.comb=='each')g.forEach(r=>add(r.x,[r.x.id]));
+  else{const v=key=>mid(g.map(r=>r.x[key]),f.comb);add({id:g[0].x.id,ts:g[0].x.ts,sys:v('sys'),dia:v('dia'),pulse:v('pulse'),note:''},g.map(r=>r.x.id))}}
+ return{data,parts}}
 // Sessions are built from the whole history, so the edge of the time range never splits one
-const rangeData=()=>{const D=rangeAll(),f=filt();if(f=='0')return D;const ids=lowestIds(R,+f[0],f[1]);return D.filter(x=>ids.has(x.id))};
+function filtered(){const A=rangeAll(),f=curF();if(!f)return{A,D:A,used:new Set(A.map(x=>x.id)),f};
+ const{data,parts}=applyF(R,f),cut=rg?Date.now()-rg*864e5:0,D=data.filter(x=>+new Date(x.ts)>=cut);
+ return{A,D,used:new Set(D.flatMap(x=>parts.get(x))),f}}
+const rangeData=()=>filtered().D;
 function renderCats(D){
  const el=$('#cats');if(!D.length){el.hidden=true;return}el.hidden=false;
  let rk=S.rs;if(!SHORT[rk]||(rk=='custom'&&S.p!='custom'))rk=S.p!='custom'&&SHORT[S.p]?S.p:(S.p=='custom'?'custom':'jnc');
@@ -582,8 +596,10 @@ function hist(){
  $('#hm').hidden=mode!='hist';if(mode=='hist')$('#hm').innerHTML=seg('hm',hk,[['sys','Systolic'],['dia','Diastolic'],['pulse','Pulse']]);
  Z=ZS[mode]||ZS.trend;
  $('#lgT').hidden=$('#hintT').hidden=mode!='trend';$('#lgS').hidden=mode!='trend';$('#hintD').hidden=mode=='trend';
- const A=rangeAll(),D=rangeData(),used=new Set(D.map(x=>x.id));
- $('#flt').value=filt();$('#fn').textContent=filt()!='0'&&A.length?`Using ${D.length} of ${A.length} reading${A.length==1?'':'s'}. A session is up to 30 minutes.`:'';
+ const{A,D,used,f}=filtered(),nu=A.filter(x=>used.has(x.id)).length;
+ $('#flt').innerHTML='<option value="0">All readings</option>'+F.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+ $('#flt').value=f?f.id:'0';
+ $('#fn').textContent=f&&A.length?`Using ${nu} of ${A.length} reading${A.length==1?'':'s'}${f.comb=='each'?'':`, combined into ${D.length} ${f.comb} value${D.length==1?'':'s'}`}. A session is up to ${f.win} minutes.`:'';
  if(mode=='trend'){
   const agg=k=>{const t=dstats(D,k);return t&&{avg:Math.round(t.mean),min:t.min,max:t.max}};
   const rows=[['Systolic',agg('sys'),v=>chip(v,v,null)],['Diastolic',agg('dia'),v=>chip(v,null,v)],['Pulse',agg('pulse'),v=>`<span class="pv">${v}</span>`]];
@@ -631,6 +647,18 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-del]
  toast('Reading deleted');load()});
 
 /* ---------- Settings ---------- */
+let ED=null; // the filter being edited
+const desc=f=>[`${f.win} min`,f.skip&&`skip first ${f.skip}`,f.keep=='all'?'keep all':`${f.keep=='low'?'lowest':'highest'} ${f.n} by ${{s:'systolic',d:'diastolic',t:'total'}[f.by]}`,f.comb!='each'&&f.comb,f.min>1&&`min ${f.min} readings`].filter(Boolean).join(' · ');
+function filterCard(){
+ const sel=(k,l,o)=>`<div class="tf sel"><select name="${k}" id="x_${k}">${o.map(([v,t])=>`<option value="${v}" ${ED[k]==v?'selected':''}>${t}</option>`).join('')}</select><label for="x_${k}">${l}</label></div>`;
+ const num=(k,l,a,b)=>`<div class="tf"><input type="number" name="${k}" id="x_${k}" min="${a}" max="${b}" value="${ED[k]}" required><label for="x_${k}">${l}</label></div>`;
+ return`<div class="card"><h2>Session filters</h2>${F.map(f=>`<div class="urow"><div class="un"><b>${esc(f.name)}</b><span class="mut">${desc(f)}</span></div><button class="btn text" data-act="fedit" data-id="${f.id}">Edit</button><button class="btn text err" data-act="fdel" data-id="${f.id}">Delete</button></div>`).join('')}
+${ED?`<form id="fx" class="fgrid" novalidate><h3 class="sub">${F.some(f=>f.id==ED.id)?'Edit':'New'} filter</h3>
+<div class="tf"><input name="name" id="x_name" maxlength="60" value="${esc(ED.name)}"><label for="x_name">Name</label></div>
+${num('win','Session window (minutes)',1,1440)}${num('min','Minimum readings in a session',1,50)}${num('skip','Skip first readings',0,20)}
+${sel('keep','Keep',[['all','All remaining'],['low','Lowest'],['high','Highest']])}${num('n','How many (for lowest or highest)',1,50)}
+${sel('by','Ranked by (for lowest or highest)',[['s','Systolic'],['d','Diastolic'],['t','Total']])}${sel('comb','Then combine',[['each','Keep separate'],['mean','Mean'],['median','Median']])}
+<p class="ferr" id="xe"></p><div class="rowb"><button class="btn fill" type="submit">Save filter</button><button class="btn text" type="button" data-act="fcancel">Cancel</button></div></form>`:`<div class="rowb"><button class="btn tonal" data-act="fadd">Add filter</button><button class="btn text" data-act="freset">Restore defaults</button></div>`}</div>`}
 const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}`};
 const exportUrl=()=>`/api/export.csv?stamp=${stamp()}`;
 const nf=(l,a,v,dis)=>`<div class="tf mini"><input type="number" aria-label="${l}" ${a} value="${v}" ${dis?'disabled':''}><label aria-hidden="true">${l}</label></div>`;
@@ -646,10 +674,10 @@ ${adm?'':`<form id="fc" class="fgrid" novalidate><h3 class="sub">Change password
 <div class="card"><h2>Categories</h2>
 <div class="tr"><div class="tf mini"><input type="text" value="Low (below)" aria-label="Category" disabled><label aria-hidden="true">Category</label></div>${nf('Sys <','data-l="0"',S.L[0])}${nf('Dia <','data-l="1"',S.L[1])}<input type="color" value="${LOW}" disabled aria-label="Colour"></div>
 ${S.v.map((x,i)=>`<div class="tr"><div class="tf mini"><input type="text" data-i="${i}" data-f="0" aria-label="Category" value="${esc(x[0])}"><label aria-hidden="true">Category</label></div>${nf('Sys ≥',`data-i="${i}" data-f="2"`,x[2]>=999?'':x[2],!i)}${nf('Dia ≥',`data-i="${i}" data-f="3"`,x[3]>=999?'':x[3],!i)}<input type="color" data-i="${i}" data-f="1" value="${x[1]}" aria-label="Colour"></div>`).join('')}</div></div>
-<div class="col"><div class="card"><h2>Add screen</h2>
+<div class="col">${filterCard()}<div class="card"><h2>Add screen</h2>
 <div class="tf sel"><select id="st"><option value="last" ${S.start=='last'?'selected':''}>Last reading</option><option value="avg3" ${S.start=='avg3'?'selected':''}>Average of last 3</option></select><label for="st">Wheels start at</label></div></div>
 <div class="card"><h2>Data</h2><a class="btn tonal" id="exp" href="${exportUrl()}" download>${ico('dl')}Export all readings (CSV)</a>
-<p class="mut">Exports your own readings. The file name includes the date and time of export. Display settings are saved in this browser; readings are stored on your server.</p></div>
+<p class="mut">Exports your own readings. The file name includes the date and time of export. Readings and session filters are stored on your server; other display settings are saved in this browser.</p></div>
 ${adm?`<div class="card"><h2>Users</h2><div id="ulist" role="list"><p class="mut">Loading…</p></div>
 <form id="fa" class="fgrid" novalidate><h3 class="sub">Add user</h3>
 <div class="tf"><input id="nu" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="32"><label for="nu">Username</label></div>
@@ -662,6 +690,13 @@ async function users(){const el=$('#ulist');if(!el)return;
 $('#set').onclick=async e=>{const a=e.target.closest('#exp');if(a){a.href=exportUrl();return} // fresh timestamp at the moment of export
  const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,id=b.dataset.id,nm=b.dataset.name;
  try{
+  if(act=='fadd'){ED={id:'f'+Date.now().toString(36),name:'',win:30,skip:0,keep:'low',n:2,by:'t',comb:'each',min:1};return sett()}
+  if(act=='fedit'){ED={...F.find(f=>f.id==id)};sett();return $('#fx').scrollIntoView({block:'nearest'})}
+  if(act=='fcancel'){ED=null;return sett()}
+  if(act=='fdel'){const f=F.find(f=>f.id==id);if(!await ask({title:`Delete “${f.name}”?`,body:'Your readings are not affected.',ok:'Delete',danger:true}))return;
+   if(await saveF(F.filter(x=>x.id!=id))){if(ED?.id==id)ED=null;sett()}return}
+  if(act=='freset'){if(!await ask({title:'Restore default filters?',body:'The six built-in filters return to their original settings. Filters you added are kept.',ok:'Restore'}))return;
+   if(await saveF([...clone(DEFS),...F.filter(f=>!DEFS.some(d=>d.id==f.id))]))sett();return}
   if(act=='logout'){await api('/api/logout',{method:'POST'});showLogin();return}
   if(act=='resetpw'){const v=await ask({title:`Reset password for ${nm}?`,body:'Choose a new password. They will be signed out on all devices.',field:{label:'New password'},ok:'Reset password'});if(!v)return;
    const r=await api(`/api/users/${id}/password`,{method:'POST',body:JSON.stringify({password:v})});const j=await r.json().catch(()=>({}));
@@ -672,6 +707,10 @@ $('#set').onclick=async e=>{const a=e.target.closest('#exp');if(a){a.href=export
  }catch(err){fail(err,'Request failed — check the server connection')}};
 $('#set').onsubmit=async e=>{e.preventDefault();const f=e.target;
  try{
+  if(f.id=='fx'){const v=Object.fromEntries(new FormData(f)),x={...ED,...v,name:v.name.trim()};
+   for(const k of['win','min','skip','n']){x[k]=Number(v[k]);const i=f.elements[k];if(!Number.isInteger(x[k])||x[k]<+i.min||x[k]>+i.max)return $('#xe').textContent=`${i.labels[0].textContent}: enter a whole number from ${i.min} to ${i.max}`}
+   if(!x.name)return $('#xe').textContent='Give the filter a name';
+   if(await saveF(F.some(o=>o.id==x.id)?F.map(o=>o.id==x.id?x:o):[...F,x])){ED=null;sett();toast('Filter saved')}return}
   if(f.id=='fa'){const u=$('#nu').value.trim(),p=$('#np').value,er=$('#ue');er.textContent='';
    if(!/^[A-Za-z0-9._-]{3,32}$/.test(u))return er.textContent='Username: 3–32 letters, numbers, dots, dashes or underscores';
    if(p.length<8)return er.textContent='Password must be at least 8 characters';
@@ -696,7 +735,7 @@ $('#set').oninput=e=>{const t=e.target,d=t.dataset;
 function showLogin(msg=''){ME=null;R=[];document.body.classList.add('noauth');$('#app').hidden=true;$('#nav').hidden=true;$('#login').hidden=false;
  $('#le').textContent=msg;$('#lp').value='';setTimeout(()=>($('#lu').value?$('#lp'):$('#lu')).focus(),50)}
 function enter(){document.body.classList.remove('noauth');$('#login').hidden=true;$('#app').hidden=false;$('#nav').hidden=false;
- loadS();mk();now();load().then(()=>{start();upd()});
+ loadS();mk();now();ED=null;loadF().then(load).then(()=>{start();upd()});
  const h=location.hash.slice(1);tab(['add','hist','set'].includes(h)?h:'add')}
 $('#lf').onsubmit=async e=>{e.preventDefault();const u=$('#lu').value.trim(),p=$('#lp').value;
  if(!u||!p){$('#le').textContent='Enter your username and password';return}

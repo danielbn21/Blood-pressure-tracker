@@ -100,6 +100,14 @@ In the box plot and histogram views the summary table lists everything: max, 95t
 - The plots cover the selected date range (7 / 30 / 90 days or all).
 - Clinical guidance for home monitoring is based on the **average** of readings over about a week (see the disclaimer below), so treat the percentile views as a way to explore the spread of your readings, not as a diagnosis.
 
+## Session filters
+
+The "Readings used" dropdown decides which readings go into the summary, charts and category table. Add, edit or delete filters under Settings; they are saved on the server, per user.
+
+A session starts at a reading and includes every reading in the following window. For each session, in order: drop it if it has fewer than the minimum readings, skip the first N, keep all / lowest N / highest N (ranked by systolic, diastolic or total), then keep them separate or combine them by mean or median (rounded to whole numbers, dated at the first reading used).
+
+The list still shows every reading and marks the ones not used. CSV export is not filtered. Filtered numbers can differ from an average of all readings, so tell your doctor which filter you used.
+
 ## Readings by category
 
 Below the summary there is a **Readings by category** table. For every range of a blood pressure standard it shows, side by side, the share of readings in the selected date range that fell into it by **systolic** and by **diastolic**, each with the count, the mmHg range and a bar, plus a stacked bar per column.
