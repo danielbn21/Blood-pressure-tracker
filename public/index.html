@@ -288,7 +288,7 @@ dialog p{color:var(--osv)}
 </section>
 <section id="hist" hidden>
  <div class="seg" id="rg" role="group" aria-label="Time range"></div>
- <div class="ff"><div class="tf sel"><select id="flt"><option value="0">All readings</option><option value="1">Lowest reading per session</option><option value="2">2 lowest readings per session</option></select><label for="flt">Readings used</label></div><p class="mut" id="fn" role="status"></p></div>
+ <div class="ff"><div class="tf sel"><select id="flt"><option value="0">All readings</option><option value="1s">Lowest per session, by systolic</option><option value="1d">Lowest per session, by diastolic</option><option value="1t">Lowest per session, by total</option><option value="2s">2 lowest per session, by systolic</option><option value="2d">2 lowest per session, by diastolic</option><option value="2t">2 lowest per session, by total</option></select><label for="flt">Readings used</label></div><p class="mut" id="fn" role="status"></p></div>
  <div class="hgrid">
   <div class="card" id="stats"></div>
   <div class="card" id="chartcard">
@@ -539,14 +539,18 @@ function rangeStr(sc,j,f){const t=sc.v.map(x=>x[f]),L=sc.L[f-2],nx=i=>{const c=t
  return n!=null?`${t[j]}–${n-1}`:`≥${t[j]}`}
 const rangeAll=()=>{const cut=rg?Date.now()-rg*864e5:0;return R.filter(x=>+new Date(x.ts)>=cut)};
 /* Session filter: a session starts at a reading and takes every reading in the next 30 minutes (not fixed clock slots).
-   From each session keep the n readings with the lowest sys+dia (ties: lower sys, then the later one). */
+   From each session keep the n lowest readings, ranked by systolic, diastolic or their total (ties: the other number, then the later one). */
+const RANK={s:x=>[x.sys,x.dia],d:x=>[x.dia,x.sys],t:x=>[x.sys+x.dia,x.sys]};
+// saved value is "0" (all) or count + ranking, e.g. "2d"; a bare "1" or "2" from the first version means by total
+const filt=()=>{const f=String(S.f||0);return/^[12]$/.test(f)?f+'t':/^[12][sdt]$/.test(f)?f:'0'};
 const SESSION=30*6e4;
-function lowestIds(all,n){const a=all.map(x=>({x,t:+new Date(x.ts)})).sort((p,q)=>p.t-q.t),ids=new Set();
+function lowestIds(all,n,by){const k=RANK[by];
+ const a=all.map(x=>({x,t:+new Date(x.ts)})).sort((p,q)=>p.t-q.t),ids=new Set();
  for(let i=0,j;i<a.length;i=j){for(j=i+1;j<a.length&&a[j].t-a[i].t<=SESSION;j++);
-  a.slice(i,j).sort((p,q)=>(p.x.sys+p.x.dia)-(q.x.sys+q.x.dia)||p.x.sys-q.x.sys||q.t-p.t).slice(0,n).forEach(r=>ids.add(r.x.id))}
+  a.slice(i,j).sort((p,q)=>k(p.x)[0]-k(q.x)[0]||k(p.x)[1]-k(q.x)[1]||q.t-p.t).slice(0,n).forEach(r=>ids.add(r.x.id))}
  return ids}
 // Sessions are built from the whole history, so the edge of the time range never splits one
-const rangeData=()=>{const D=rangeAll(),n=+S.f||0;if(!n)return D;const ids=lowestIds(R,n);return D.filter(x=>ids.has(x.id))};
+const rangeData=()=>{const D=rangeAll(),f=filt();if(f=='0')return D;const ids=lowestIds(R,+f[0],f[1]);return D.filter(x=>ids.has(x.id))};
 function renderCats(D){
  const el=$('#cats');if(!D.length){el.hidden=true;return}el.hidden=false;
  let rk=S.rs;if(!SHORT[rk]||(rk=='custom'&&S.p!='custom'))rk=S.p!='custom'&&SHORT[S.p]?S.p:(S.p=='custom'?'custom':'jnc');
@@ -567,7 +571,7 @@ ${stack('s','Sys')}${stack('d','Dia')}
 <table class="st ct"><thead><tr><th scope="col">Category</th><th scope="col">Systolic</th><th scope="col">Diastolic</th></tr></thead>
 <tbody>${rows.map(r=>`<tr style="--c:${r.col}"><th scope="row"><span class="dot"></span>${esc(r.name)}</th>${cell(r,'s')}${cell(r,'d')}</tr>`).join('')}</tbody></table>
 <p class="note">Ranges are in mmHg. Systolic and diastolic are each classified on their own number.${na?' n/a: that category is defined by the other number only.':''}</p>`}
-$('#hist').addEventListener('change',e=>{const t=e.target;if(t.id=='flt'){S.f=+t.value;for(const k in ZS)ZS[k].x=null;persist();return hist()}if(t.id!='rs')return;S.rs=t.value;persist();renderCats(rangeData())});
+$('#hist').addEventListener('change',e=>{const t=e.target;if(t.id=='flt'){S.f=t.value;for(const k in ZS)ZS[k].x=null;persist();return hist()}if(t.id!='rs')return;S.rs=t.value;persist();renderCats(rangeData())});
 
 /* ---------- History ---------- */
 function hist(){
@@ -579,7 +583,7 @@ function hist(){
  Z=ZS[mode]||ZS.trend;
  $('#lgT').hidden=$('#hintT').hidden=mode!='trend';$('#lgS').hidden=mode!='trend';$('#hintD').hidden=mode=='trend';
  const A=rangeAll(),D=rangeData(),used=new Set(D.map(x=>x.id));
- $('#flt').value=+S.f||0;$('#fn').textContent=+S.f&&A.length?`Using ${D.length} of ${A.length} reading${A.length==1?'':'s'}. A session is up to 30 minutes.`:'';
+ $('#flt').value=filt();$('#fn').textContent=filt()!='0'&&A.length?`Using ${D.length} of ${A.length} reading${A.length==1?'':'s'}. A session is up to 30 minutes.`:'';
  if(mode=='trend'){
   const agg=k=>{const t=dstats(D,k);return t&&{avg:Math.round(t.mean),min:t.min,max:t.max}};
   const rows=[['Systolic',agg('sys'),v=>chip(v,v,null)],['Diastolic',agg('dia'),v=>chip(v,null,v)],['Pulse',agg('pulse'),v=>`<span class="pv">${v}</span>`]];
